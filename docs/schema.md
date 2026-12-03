@@ -1,0 +1,147 @@
+# JobPilot Database Schema
+
+Managed PostgreSQL on Neon with forward-only plain SQL migrations in `db/migrations/` applied by `db/migrate.mjs` (using `DATABASE_URL_DIRECT` locally for DDL and `DATABASE_URL` pooled for runtime queries).
+
+## Entity Relationship Diagram
+
+```mermaid
+erDiagram
+  sources ||--o{ companies : "has"
+  sources ||--o{ jobs : "ingests"
+  companies ||--o{ jobs : "posts"
+  jobs ||--o{ jobs : "canonical_job_id"
+  jobs ||--o{ job_flags : "flagged_by"
+  jobs ||--o{ matches : "matched_in"
+  users ||--o| user_profiles : "has"
+  users ||--o| preferences : "sets"
+  users ||--o{ matches : "receives"
+  users ||--o{ llm_events : "triggers"
+
+  sources {
+    serial id PK
+    text name UK
+    text kind
+    text base_url
+    boolean enabled
+  }
+
+  companies {
+    serial id PK
+    text name
+    text slug UK
+    integer source_id FK
+    text board_token
+    timestamptz created_at
+  }
+
+  jobs {
+    bigserial id PK
+    integer source_id FK
+    text external_id
+    integer company_id FK
+    text title
+    text location
+    boolean is_remote
+    text employment_type
+    text seniority
+    integer salary_min
+    integer salary_max
+    text currency
+    text description_text
+    text_array skills
+    text apply_url
+    timestamptz posted_at
+    timestamptz first_seen_at
+    timestamptz last_seen_at
+    text content_hash
+    bigint canonical_job_id FK
+    integer missed_runs
+    text status
+    integer quality_score
+  }
+
+  job_flags {
+    bigserial id PK
+    bigint job_id FK
+    text flag_type
+    text reason
+    timestamptz created_at
+  }
+
+  pipeline_runs {
+    bigserial id PK
+    timestamptz started_at
+    timestamptz finished_at
+    text status
+    text trigger
+    jsonb stats
+    text error
+  }
+
+  users {
+    uuid id PK
+    text firebase_uid UK
+    text email
+    text display_name
+    timestamptz created_at
+  }
+
+  user_profiles {
+    uuid user_id PK,FK
+    text resume_text
+    text_array skills
+    timestamptz updated_at
+  }
+
+  preferences {
+    uuid user_id PK,FK
+    text raw_text
+    jsonb parsed
+    integer version
+    timestamptz updated_at
+  }
+
+  matches {
+    bigserial id PK
+    uuid user_id FK
+    bigint job_id FK
+    numeric score
+    jsonb score_breakdown
+    jsonb explanation
+    text status
+    boolean filtered_out
+    text filter_reason
+    timestamptz created_at
+    timestamptz updated_at
+  }
+
+  llm_cache {
+    text key PK
+    text task
+    text model
+    text prompt_version
+    jsonb response
+    integer hit_count
+    timestamptz created_at
+    timestamptz last_hit_at
+  }
+
+  llm_events {
+    bigserial id PK
+    timestamptz created_at
+    uuid user_id FK
+    text task
+    text model
+    text prompt_version
+    boolean cache_hit
+    text status
+    integer latency_ms
+    integer tokens_in
+    integer tokens_out
+  }
+
+  schema_migrations {
+    text version PK
+    timestamptz applied_at
+  }
+```

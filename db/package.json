@@ -1,0 +1,14 @@
+{
+  "name": "@jobpilot/db",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Database migrations and SQL migration runner for JobPilot",
+  "scripts": {
+    "migrate:up": "node migrate.mjs up",
+    "migrate:status": "node migrate.mjs status"
+  },
+  "dependencies": {
+    "pg": "^8.23.1"
+  }
+}

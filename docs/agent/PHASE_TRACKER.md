@@ -5,7 +5,7 @@ Current phase: **1**   |   Last updated: 2026-12-03
 | # | Phase | Status | Human approved | Evidence (PR / run link) |
 |---|---|---|---|---|
 | 0 | Repo & engineering setup | [x] done (agent) | [x] | commit 2744686 on main |
-| 1 | Database (Neon + migrations) | [~] in progress | [ ] | |
+| 1 | Database (Neon + migrations) | [x] done (agent) | [ ] | 3 migrations applied idempotently to Neon; 12 tables verified |
 | 2 | Python data pipeline | [ ] | [ ] | |
 | 3 | Docker + CI/CD | [ ] | [ ] | |
 | 4 | Web foundation + Firebase Auth | [ ] | [ ] | |
@@ -18,8 +18,8 @@ Current phase: **1**   |   Last updated: 2026-12-03
 Status values: `[ ] not started` -> `[~] in progress` -> `[x] done (agent)` -> human sets approved.
 
 ## Open human actions
-1. Switch to Phase 1 branch: `git switch -c phase-1-database`.
-2. Create a Neon project (Postgres) and add `DATABASE_URL` (pooled) and `DATABASE_URL_DIRECT` (direct/unpooled) to `pipeline/.env` (never paste values in chat), then reply `KEY SET DATABASE_URL DATABASE_URL_DIRECT`.
+1. Switch to a Phase 1 branch (`git switch -c phase-1-database`), review `git status` / `git diff` (confirming `pipeline/.env` and `db/node_modules/` are ignored), commit, push, and open a PR to `main`.
+2. Merge the PR once CI passes (`secrets-scan` green), pull `main` (`git switch main && git pull`), and reply `PHASE 1 APPROVED`.
 
 ## Decisions log (ADR-lite)
 | Date | Decision | Reason |

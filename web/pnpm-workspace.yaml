@@ -1,3 +1,15 @@
 ignoredBuiltDependencies:
   - sharp
   - unrs-resolver
+
+# Security overrides for transitive dependencies (GitHub Dependabot / pnpm audit), 2026-12-04.
+# Each one targets only the vulnerable range. All but @grpc/grpc-js come from firebase-tools
+# (dev-only: Auth Emulator for e2e). @grpc/grpc-js comes from firebase -> @firebase/firestore,
+# which the app never imports. Remove an entry once the parent package ships the fix.
+overrides:
+  "@grpc/grpc-js@<1.13.6": "^1.13.6"
+  "@opentelemetry/core@<2.8.0": "^2.8.0"
+  "glob@>=9.0.0 <14.0.6": "^14.0.6"
+  "minimatch@>=7.0.0 <11.0.8": "^11.0.8"
+  "tar@<8.0.2": "^8.0.2"
+  "uuid@<11.1.1": "^11.1.1"

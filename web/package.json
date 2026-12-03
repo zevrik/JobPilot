@@ -46,7 +46,7 @@
     "@vitest/coverage-v8": "5.1.2",
     "eslint": "^10",
     "eslint-config-next": "16.5.0",
-    "firebase-tools": "^14.27.0",
+    "firebase-tools": "^15.38.1",
     "tailwindcss": "4.3.3",
     "tsx": "^4.23.15",
     "typescript": "^5",

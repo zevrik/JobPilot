@@ -1,0 +1,12 @@
+import * as Sentry from "@sentry/nextjs";
+
+import { SENTRY_DATA_COLLECTION } from "./sentry.shared";
+
+if (process.env.SENTRY_DSN) {
+  Sentry.init({
+    dsn: process.env.SENTRY_DSN,
+    environment: process.env.VERCEL_ENV ?? process.env.NODE_ENV,
+    tracesSampleRate: 0.1,
+    dataCollection: SENTRY_DATA_COLLECTION,
+  });
+}

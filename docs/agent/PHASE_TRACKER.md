@@ -1,6 +1,6 @@
 # PHASE_TRACKER.md (agents update this file; humans approve)
 
-Current phase: **7**   |   Last updated: 2026-12-04
+Current phase: **8**   |   Last updated: 2026-12-04
 
 | # | Phase | Status | Human approved | Evidence (PR / run link) |
 |---|---|---|---|---|
@@ -11,8 +11,8 @@ Current phase: **7**   |   Last updated: 2026-12-04
 | 4 | Web foundation + Firebase Auth | [x] done (agent) | [x] | commits c931e75, 4f24aab on main |
 | 5 | Gemini layer (parse, cache, rank, explain) | [x] done (agent) | [x] | commits 22cae4a, a685a06, 001211e on main; CI green (confirmed by human); vitest 39/39; migration 0004 applied; budget race 10 parallel -> 3 ok / 7 blocked (real DB); live: smoke 1 call + HIT, routes parse/extract/explain, refresh top-3 parallel then 3 HITs |
 | 6 | SaaS-level frontend | [x] done (agent) | [x] | commit 4da342e on main; prod build: 36/36 page checks (9 pages x 360/768/1280 light + 1280 dark) with 0 console errors, 0 axe WCAG 2.1 AA violations, 0 overflow; flows pass (drawer, Ctrl+K, Show anyway, Saved board, chart tooltip/table); new user prefs -> ranked cards 21.6s (first run, live Gemini); /demo 5 loads: llm_events 73 -> 73; Lighthouse local mobile 94/100/100/100, desktop 100/100/100/100 (docs/lighthouse.md) |
-| 7 | Testing (pytest, Vitest, Playwright) | [x] done (agent) | [ ] | uncommitted (awaiting human commit); pytest 100 passed (10 DB integration tests on local Postgres 16; skipped without PIPELINE_TEST_DATABASE_URL), rule modules 100% covered (gate 90%); Vitest 91 passed, ranking+llm 97.8% stmts / 89.96% branches / 100% funcs / 98.92% lines (gates 90/85/90/90); Playwright 2 passed (Auth Emulator sign-in, LLM_MODE=mock); broken-rule check local: STALE_DAYS 61 -> 6 pytest failures, skill weight 39 -> 4 Vitest failures (both reverted); actionlint clean |
-| 8 | Deploy + monitoring | [ ] | [ ] | |
+| 7 | Testing (pytest, Vitest, Playwright) | [x] done (agent) | [x] | commit 627dd1f on main; pytest 100 passed (10 DB integration tests on local Postgres 16; skipped without PIPELINE_TEST_DATABASE_URL), rule modules 100% covered (gate 90%); Vitest 91 passed, ranking+llm 97.8% stmts / 89.96% branches / 100% funcs / 98.92% lines (gates 90/85/90/90); Playwright 2 passed (Auth Emulator sign-in, LLM_MODE=mock); broken-rule check local: STALE_DAYS 61 -> 6 pytest failures, skill weight 39 -> 4 Vitest failures (both reverted); actionlint clean |
+| 8 | Deploy + monitoring | [~] in progress (agent) | [ ] | local done: @sentry/nextjs client/server/edge init (no PII collection), source maps upload only with SENTRY_AUTH_TOKEN (Vercel); security headers + CSP (Firebase, Sentry allowed); temp protected test route threw on local prod build (401 unauth, 500 with token) then deleted (absent from build routes); Playwright 2 passed with CSP enforced, 0 console errors; lint/typecheck/Vitest 91/coverage/build green; live /api/health 200 {status ok, db ok}. Pending: Sentry issue confirmation, deploy, live checks, Lighthouse Run 2, UptimeRobot, PR preview |
 | 9 | Final proof (docs, metrics, resume) | [ ] | [ ] | |
 
 Status values: `[ ] not started` -> `[~] in progress` -> `[x] done (agent)` -> human sets approved.

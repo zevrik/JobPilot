@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "@google/genai": "^3.7.0",
+    "@sentry/nextjs": "^11.23.0",
     "@tanstack/react-query": "^5.108.4",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",

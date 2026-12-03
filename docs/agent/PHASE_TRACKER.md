@@ -1,6 +1,6 @@
 # PHASE_TRACKER.md (agents update this file; humans approve)
 
-Current phase: **0**   |   Last updated: 2026-11-26
+Current phase: **0**   |   Last updated: 2026-12-03
 
 | # | Phase | Status | Human approved | Evidence (PR / run link) |
 |---|---|---|---|---|
@@ -18,8 +18,9 @@ Current phase: **0**   |   Last updated: 2026-11-26
 Status values: `[ ] not started` -> `[~] in progress` -> `[x] done (agent)` -> human sets approved.
 
 ## Open human actions
-1. Run `.\setup_repo.ps1` (or `bash setup_repo.sh`) to link local repo to `https://github.com/zevrik/JobPilot.git` and do initial scaffold commit per `SETUP_GIT.md`.
-2. Provide Phase 0 specification / `docs/PHASES.md`.
+1. Enable GitHub repo security & merge settings (`SETUP_GIT.md` step 5: Dependabot alerts, secret scanning, push protection, squash merge only, auto-delete head branches; branch protection required checks added after Phase 0 CI runs).
+2. Answer preflight contradictions from `docs/PHASES.md` vs `docs/agent/*` (migration runner `db/migrate.py` vs `db/migrate.mjs`, pipeline package `jobpilot_pipeline` vs `pipeline`, env file locations, keeping `docs/PHASES.md` + `docs/JobPilot_Build_Phases.pdf` git-ignored vs tracked).
+3. Create branch `git switch -c phase-0-setup` and instruct the agent to start Phase 0.
 
 ## Decisions log (ADR-lite)
 | Date | Decision | Reason |

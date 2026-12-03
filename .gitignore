@@ -86,4 +86,5 @@ pnpm-debug.log*
 .sentry-clirc
 
 # Phases to work
-JobPilot_Build_Phases.pdf
+docs/JobPilot_Build_Phases.pdf
+docs/PHASES.md

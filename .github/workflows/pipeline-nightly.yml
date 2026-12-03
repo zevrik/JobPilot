@@ -70,7 +70,7 @@ jobs:
 
       - name: Upload pipeline stats artifact
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: pipeline-stats
           path: pipeline-stats.json

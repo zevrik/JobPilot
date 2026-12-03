@@ -1,0 +1,167 @@
+import "server-only";
+
+import { generateJson, type GenerateJsonResult } from "@/server/llm/client";
+import {
+  buildExplainMatchPrompt,
+  EXPLAIN_MATCH_PROMPT_VERSION,
+  EXPLAIN_MATCH_SYSTEM,
+  MAX_JOB_DESCRIPTION_CHARS,
+} from "@/server/llm/prompts/explain-match";
+import {
+  buildExtractSkillsPrompt,
+  EXTRACT_SKILLS_PROMPT_VERSION,
+  EXTRACT_SKILLS_SYSTEM,
+} from "@/server/llm/prompts/extract-skills";
+import {
+  buildParsePreferencesPrompt,
+  PARSE_PREFERENCES_PROMPT_VERSION,
+  PARSE_PREFERENCES_SYSTEM,
+} from "@/server/llm/prompts/parse-preferences";
+import {
+  ExplainMatchOutputSchema,
+  ExtractSkillsOutputSchema,
+  ParsedPreferencesSchema,
+  type ExplainMatchOutput,
+  type ParsedPreferences,
+} from "@/server/llm/schemas";
+import { normalizeExtractedSkills } from "@/server/llm/skills-taxonomy";
+
+/** Task A: Parse natural-language user preferences into structured filters. */
+export async function parsePreferences(
+  rawText: string,
+  userId: string | null,
+): Promise<GenerateJsonResult<ParsedPreferences>> {
+  const capped = rawText.trim().slice(0, 1000);
+  return generateJson({
+    task: "parsePreferences",
+    promptVersion: PARSE_PREFERENCES_PROMPT_VERSION,
+    input: { rawText: capped },
+    schema: ParsedPreferencesSchema,
+    userId,
+    systemInstruction: PARSE_PREFERENCES_SYSTEM,
+    userPrompt: buildParsePreferencesPrompt(capped),
+  });
+}
+
+/** Task B: Extract skills from resume text and normalize against shared/skills.json. */
+export async function extractSkills(
+  resumeText: string,
+  userId: string | null,
+): Promise<{
+  skills: string[];
+  other: string[];
+  meta: Omit<GenerateJsonResult<unknown>, "data">;
+}> {
+  const capped = resumeText.trim().slice(0, 20_000);
+  const res = await generateJson({
+    task: "extractSkills",
+    promptVersion: EXTRACT_SKILLS_PROMPT_VERSION,
+    input: { resumeText: capped },
+    schema: ExtractSkillsOutputSchema,
+    userId,
+    systemInstruction: EXTRACT_SKILLS_SYSTEM,
+    userPrompt: buildExtractSkillsPrompt(capped),
+  });
+
+  const normalized = normalizeExtractedSkills(res.data.skills);
+  return {
+    skills: normalized.skills,
+    other: normalized.other,
+    meta: {
+      cacheHit: res.cacheHit,
+      hitCount: res.hitCount,
+      model: res.model,
+      fallbackUsed: res.fallbackUsed,
+    },
+  };
+}
+
+/** Deterministic fallback explanation used when Gemini budget is exceeded or unavailable. */
+export function buildFallbackExplanation(params: {
+  preferences: ParsedPreferences;
+  userSkills: string[];
+  job: {
+    title: string;
+    company: string;
+    skills: string[];
+  };
+}): ExplainMatchOutput {
+  const userSkillSet = new Set(params.userSkills.map((s) => s.toLowerCase()));
+  const targetSkillSet = new Set(
+    [
+      ...params.preferences.must_have_skills,
+      ...params.preferences.nice_to_have_skills,
+      ...params.userSkills,
+    ].map((s) => s.toLowerCase()),
+  );
+
+  const matched = params.job.skills.filter((s) => targetSkillSet.has(s.toLowerCase()));
+  const mustHaveMissing = params.preferences.must_have_skills.filter(
+    (s) => !params.job.skills.some((js) => js.toLowerCase() === s.toLowerCase()),
+  );
+  const missingFromUser = params.job.skills.filter(
+    (s) => !userSkillSet.has(s.toLowerCase()),
+  );
+
+  const summary =
+    matched.length > 0
+      ? `Rule-based match: ${matched.slice(0, 3).join(", ")} align with ${params.job.title} at ${params.job.company}.`.slice(
+          0,
+          200,
+        )
+      : `Rule-based match for ${params.job.title} at ${params.job.company}.`.slice(0, 200);
+
+  const why_fit = [
+    matched.length > 0
+      ? `Overlapping skills: ${matched.slice(0, 4).join(", ")}`
+      : `Listed under ${params.job.company}`,
+  ];
+
+  const gaps = missingFromUser.slice(0, 3).map((skill) => ({
+    skill,
+    importance: (mustHaveMissing.includes(skill) ? "high" : "medium") as
+      | "high"
+      | "medium",
+    suggestion: `Add ${skill} experience to your profile if applicable.`,
+  }));
+
+  return { summary, why_fit, gaps };
+}
+
+/** Task C: Generate match explanation and skill-gap analysis for one job. */
+export async function explainMatch(params: {
+  preferences: ParsedPreferences;
+  userSkills: string[];
+  job: {
+    title: string;
+    company: string;
+    skills: string[];
+    description: string;
+  };
+  userId: string | null;
+}): Promise<GenerateJsonResult<ExplainMatchOutput>> {
+  const trimmedJob = {
+    title: params.job.title,
+    company: params.job.company,
+    skills: params.job.skills,
+    description: params.job.description.slice(0, MAX_JOB_DESCRIPTION_CHARS),
+  };
+
+  return generateJson({
+    task: "explainMatch",
+    promptVersion: EXPLAIN_MATCH_PROMPT_VERSION,
+    input: {
+      preferences: params.preferences,
+      userSkills: params.userSkills,
+      job: trimmedJob,
+    },
+    schema: ExplainMatchOutputSchema,
+    userId: params.userId,
+    systemInstruction: EXPLAIN_MATCH_SYSTEM,
+    userPrompt: buildExplainMatchPrompt({
+      preferences: params.preferences,
+      userSkills: params.userSkills,
+      job: trimmedJob,
+    }),
+  });
+}

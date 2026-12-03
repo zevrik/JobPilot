@@ -12,6 +12,12 @@ const ServerEnvSchema = z.object({
   FIREBASE_SERVICE_ACCOUNT_BASE64: z.string().optional(),
   FIREBASE_AUTH_EMULATOR_HOST: z.string().optional(),
   NEXT_PUBLIC_FIREBASE_PROJECT_ID: z.string().min(1),
+  GEMINI_API_KEY: z.string().optional(),
+  GEMINI_MODEL: z.string().min(1).default("gemini-3.5-flash-lite"),
+  GEMINI_FALLBACK_MODEL: z.string().min(1).default("gemini-3.5-flash"),
+  LLM_MODE: z.enum(["mock", "live"]).default("mock"),
+  LLM_DAILY_BUDGET: z.coerce.number().int().min(0).default(150),
+  LLM_USER_DAILY_LIMIT: z.coerce.number().int().min(0).default(20),
 });
 
 export type ClientEnv = z.infer<typeof ClientEnvSchema>;
@@ -37,6 +43,12 @@ export function getServerEnv(): ServerEnv {
     FIREBASE_SERVICE_ACCOUNT_BASE64: process.env.FIREBASE_SERVICE_ACCOUNT_BASE64,
     FIREBASE_AUTH_EMULATOR_HOST: process.env.FIREBASE_AUTH_EMULATOR_HOST,
     NEXT_PUBLIC_FIREBASE_PROJECT_ID: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID,
+    GEMINI_API_KEY: process.env.GEMINI_API_KEY || undefined,
+    GEMINI_MODEL: process.env.GEMINI_MODEL || undefined,
+    GEMINI_FALLBACK_MODEL: process.env.GEMINI_FALLBACK_MODEL || undefined,
+    LLM_MODE: process.env.LLM_MODE || undefined,
+    LLM_DAILY_BUDGET: process.env.LLM_DAILY_BUDGET || undefined,
+    LLM_USER_DAILY_LIMIT: process.env.LLM_USER_DAILY_LIMIT || undefined,
   });
   if (!parsed.FIREBASE_SERVICE_ACCOUNT_BASE64 && !parsed.FIREBASE_AUTH_EMULATOR_HOST) {
     throw new Error(

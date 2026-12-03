@@ -27,6 +27,19 @@ JobPilot/
   web/                Next.js app
 ```
 
+## Public demo data
+
+`/demo` shows precomputed matches for a seeded demo user and never calls Gemini. To create or refresh that data
+(run from `web/`; uses `web/.env.local`):
+
+```bash
+pnpm seed:demo
+```
+
+The seed re-ranks current jobs for the demo profile with the same code as `POST /api/matches/refresh`, which may make
+up to 3 Gemini calls (cached and counted against the daily budget) to explain the top 3. Re-run it after the pipeline
+has replaced most jobs.
+
 ## Running tests
 
 added in Phase 7

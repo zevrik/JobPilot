@@ -1,6 +1,6 @@
 # PHASE_TRACKER.md (agents update this file; humans approve)
 
-Current phase: **6**   |   Last updated: 2026-12-03
+Current phase: **6**   |   Last updated: 2026-12-04
 
 | # | Phase | Status | Human approved | Evidence (PR / run link) |
 |---|---|---|---|---|
@@ -10,7 +10,7 @@ Current phase: **6**   |   Last updated: 2026-12-03
 | 3 | Docker + CI/CD | [x] done (agent) | [x] | commits 83c733a, 009e887 on main; docker + actionlint ok |
 | 4 | Web foundation + Firebase Auth | [x] done (agent) | [x] | commits c931e75, 4f24aab on main |
 | 5 | Gemini layer (parse, cache, rank, explain) | [x] done (agent) | [x] | commits 22cae4a, a685a06, 001211e on main; CI green (confirmed by human); vitest 39/39; migration 0004 applied; budget race 10 parallel -> 3 ok / 7 blocked (real DB); live: smoke 1 call + HIT, routes parse/extract/explain, refresh top-3 parallel then 3 HITs |
-| 6 | SaaS-level frontend | [~] in progress | [ ] | |
+| 6 | SaaS-level frontend | [x] done (agent) | [ ] | uncommitted (awaiting human commit); prod build: 36/36 page checks (9 pages x 360/768/1280 light + 1280 dark) with 0 console errors, 0 axe WCAG 2.1 AA violations, 0 overflow; flows pass (drawer, Ctrl+K, Show anyway, Saved board, chart tooltip/table); new user prefs -> ranked cards 21.6s (first run, live Gemini); /demo 5 loads: llm_events 73 -> 73; Lighthouse local mobile 94/100/100/100, desktop 100/100/100/100 (docs/lighthouse.md) |
 | 7 | Testing (pytest, Vitest, Playwright) | [ ] | [ ] | |
 | 8 | Deploy + monitoring | [ ] | [ ] | |
 | 9 | Final proof (docs, metrics, resume) | [ ] | [ ] | |
@@ -19,7 +19,9 @@ Status values: `[ ] not started` -> `[~] in progress` -> `[x] done (agent)` -> h
 
 ## Open human actions
 1. Optional cleanup: Firebase Auth test user `jobpilot-phase5-verify` and its `users`/`matches`/`preferences`/`user_profiles` rows (created during Phase 5 verification).
-2. Decide on Dependabot bump `b2a0234` (pipeline image `python:3.12-slim` -> `python:3.15-slim`); AGENTS.md fixes the stack at Python 3.12 and CI tests 3.12.
+2. Phase 6 test user `jobpilot-phase6-newuser` (Firebase uid; DB rows created by the new-user flow check): optional cleanup. Keep the demo user `firebase_uid = 'demo-public'`: `/demo` reads it.
+3. Re-run Lighthouse on the deployed URL in Phase 8 and add it to `docs/lighthouse.md` (Phase 6 numbers are from a local production build).
+4. Decide on Dependabot bump `b2a0234` (pipeline image `python:3.12-slim` -> `python:3.15-slim`); AGENTS.md fixes the stack at Python 3.12 and CI tests 3.12.
 
 ## Decisions log (ADR-lite)
 | Date | Decision | Reason |
@@ -31,6 +33,11 @@ Status values: `[ ] not started` -> `[~] in progress` -> `[x] done (agent)` -> h
 | 2026-12-03 | Budget is reserved per live call under `pg_advisory_xact_lock`; the event row starts as `error` and is finalized after the call | A crashed call still counts against quota; concurrent requests cannot overshoot. |
 | 2026-12-03 | Added forward-only migration `0004_match_filter_override.sql` | Persist "Show anyway" across refreshes. |
 | 2026-12-03 | Refresh clears explanations and prunes untouched (`new`) matches whose job left the candidate set | Explanations must follow current preferences; re-explaining identical inputs is an `llm_cache` hit. |
+| 2026-12-04 | `/demo` is a dynamic server page reading a seeded user (`firebase_uid = 'demo-public'`) with plain SQL; explanations are generated only by `pnpm seed:demo` | Spec: /demo must never trigger Gemini. Verified with `llm_events` count before/after. |
+| 2026-12-04 | Refresh logic moved to `web/src/server/matches/refresh.ts`, shared by the route and the seed script; added devDependency `tsx` to run the TS seed script | One ranking code path; `tsx` runs TypeScript with the `@/` path alias. |
+| 2026-12-04 | Top-3 explanations skip dismissed matches | Dismissed jobs are hidden from Matches; they used up an explanation slot, so only 2 of the visible top 3 had a summary. |
+| 2026-12-04 | Landing product image is a real `/demo` screenshot with company names replaced by "Company A/B" (stated in alt text) | Spec: no third-party brand names on the landing page. |
+| 2026-12-04 | Match list API omits `description_text`; the drawer loads it from `GET /api/matches/[id]` | The list is up to 250 cards; descriptions are only needed for the open job. |
 
 ## Known issues / follow-ups
 Resolved in Phase 5 (kept for the record):
@@ -43,3 +50,7 @@ Resolved in Phase 5 (kept for the record):
 - An idle pooled DB connection reset (`ECONNRESET`) crashed a refresh with an uncaughtException; the pool now has an `error` listener, keep-alive, and a 10s idle timeout (unit test fails without the listener).
 
 Open: none for Phase 5.
+
+Phase 6 notes:
+- Ranking (Phase 5 behaviour, unchanged): the excluded-industry rule needs the term in the company name or title, or 2+ mentions in the description. A company whose posting never names the industry stays visible (seen with a crypto exclusion); the AI summary still calls this out.
+- The 360/768/1280 checks sign in by injecting a Firebase session for a test uid into the browser; the Google popup itself is not automated (Phase 7 uses the Auth Emulator).

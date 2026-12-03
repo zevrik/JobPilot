@@ -1,0 +1,245 @@
+"use client";
+
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+
+import { fetchWithAuth, useAuth } from "@/components/providers/auth-provider";
+import { useToast } from "@/components/ui/toast";
+import type {
+  ExplainResult,
+  MatchItem,
+  MatchStatus,
+  MatchSummary,
+  ParsedPreferences,
+  PipelineStatus,
+  PreferencesData,
+  ProfileData,
+  RefreshResult,
+} from "@/lib/api-types";
+
+/** Error carrying the API's { error: { code, message } } payload. */
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly code: string,
+  ) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
+
+async function parseResponse<T>(res: Response): Promise<T> {
+  const body = (await res.json().catch(() => null)) as
+    | { data?: T; error?: { code?: string; message?: string } }
+    | null;
+  if (!res.ok || !body || body.data === undefined) {
+    throw new ApiError(
+      body?.error?.message ?? `Request failed (${res.status})`,
+      res.status,
+      body?.error?.code ?? "UNKNOWN",
+    );
+  }
+  return body.data;
+}
+
+/** Authenticated JSON request against the JobPilot API; returns the `data` payload. */
+export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const headers = new Headers(init.headers);
+  if (init.body !== undefined) headers.set("content-type", "application/json");
+  return parseResponse<T>(await fetchWithAuth(path, { ...init, headers }));
+}
+
+/** Public (unauthenticated) JSON GET. */
+export async function publicFetch<T>(path: string): Promise<T> {
+  return parseResponse<T>(await fetch(path));
+}
+
+export const queryKeys = {
+  preferences: ["preferences"] as const,
+  profile: ["profile"] as const,
+  matches: (filtered: boolean) => ["matches", { filtered }] as const,
+  board: ["matches", "board"] as const,
+  match: (id: number) => ["match", id] as const,
+  summary: ["matches", "summary"] as const,
+  pipeline: ["pipeline-status"] as const,
+};
+
+function useSignedIn(): boolean {
+  const { user } = useAuth();
+  return Boolean(user);
+}
+
+export function usePreferences() {
+  const enabled = useSignedIn();
+  return useQuery({
+    queryKey: queryKeys.preferences,
+    queryFn: () => apiFetch<PreferencesData>("/api/preferences"),
+    enabled,
+  });
+}
+
+export function useProfile() {
+  const enabled = useSignedIn();
+  return useQuery({
+    queryKey: queryKeys.profile,
+    queryFn: () => apiFetch<ProfileData>("/api/profile"),
+    enabled,
+  });
+}
+
+export function useMatches(filtered: boolean) {
+  const enabled = useSignedIn();
+  return useQuery({
+    queryKey: queryKeys.matches(filtered),
+    // Filtered-out jobs are grouped client-side, so fetch a larger page for them.
+    queryFn: () => apiFetch<MatchItem[]>(`/api/matches?filtered=${filtered ? 1 : 0}&limit=${filtered ? 500 : 250}`),
+    enabled,
+  });
+}
+
+export function useBoardMatches() {
+  const enabled = useSignedIn();
+  return useQuery({
+    queryKey: queryKeys.board,
+    queryFn: () => apiFetch<MatchItem[]>("/api/matches?status=saved,applied,dismissed&limit=500"),
+    enabled,
+  });
+}
+
+export function useMatchDetail(id: number | null) {
+  const enabled = useSignedIn() && id !== null;
+  return useQuery({
+    queryKey: queryKeys.match(id ?? 0),
+    queryFn: () => apiFetch<MatchItem>(`/api/matches/${id}`),
+    enabled,
+  });
+}
+
+export function useMatchSummary() {
+  const enabled = useSignedIn();
+  return useQuery({
+    queryKey: queryKeys.summary,
+    queryFn: () => apiFetch<MatchSummary>("/api/matches/summary"),
+    enabled,
+  });
+}
+
+export function usePipelineStatus() {
+  return useQuery({
+    queryKey: queryKeys.pipeline,
+    queryFn: () => publicFetch<PipelineStatus>("/api/pipeline/status"),
+    staleTime: 60_000,
+  });
+}
+
+function useErrorToast() {
+  const { toast } = useToast();
+  return (title: string) => (err: unknown) =>
+    toast({ kind: "error", title, description: err instanceof Error ? err.message : undefined });
+}
+
+export function useParsePreferences() {
+  const qc = useQueryClient();
+  const onError = useErrorToast();
+  return useMutation({
+    mutationFn: (rawText: string) =>
+      apiFetch<PreferencesData>("/api/preferences/parse", {
+        method: "POST",
+        body: JSON.stringify({ rawText }),
+      }),
+    onSuccess: (data) => qc.setQueryData(queryKeys.preferences, data),
+    onError: onError("Could not parse your preferences"),
+  });
+}
+
+export function useSavePreferences() {
+  const qc = useQueryClient();
+  const onError = useErrorToast();
+  return useMutation({
+    mutationFn: (parsed: ParsedPreferences) =>
+      apiFetch<PreferencesData>("/api/preferences", {
+        method: "PUT",
+        body: JSON.stringify({ parsed }),
+      }),
+    onSuccess: (data) => qc.setQueryData(queryKeys.preferences, data),
+    onError: onError("Could not save preferences"),
+  });
+}
+
+export function useSaveProfile() {
+  const qc = useQueryClient();
+  const onError = useErrorToast();
+  return useMutation({
+    mutationFn: (body: { resumeText?: string; skills?: string[]; extract?: boolean }) =>
+      apiFetch<ProfileData>("/api/profile", { method: "PUT", body: JSON.stringify(body) }),
+    onSuccess: (data) => qc.setQueryData(queryKeys.profile, data),
+    onError: onError("Could not update your profile"),
+  });
+}
+
+const FILTER_OPTIONS_KEY = "jobpilot.filterOptions";
+
+export interface FilterOptions {
+  hideStale: boolean;
+  hideRepost: boolean;
+}
+
+/** Read the user's "hide stale / repost" choices (stored per browser). */
+export function readFilterOptions(): FilterOptions {
+  if (typeof window === "undefined") return { hideStale: false, hideRepost: false };
+  try {
+    const raw = JSON.parse(window.localStorage.getItem(FILTER_OPTIONS_KEY) ?? "{}") as Partial<FilterOptions>;
+    return { hideStale: raw.hideStale === true, hideRepost: raw.hideRepost === true };
+  } catch {
+    return { hideStale: false, hideRepost: false };
+  }
+}
+
+export function writeFilterOptions(options: FilterOptions): void {
+  window.localStorage.setItem(FILTER_OPTIONS_KEY, JSON.stringify(options));
+}
+
+export function useRefreshMatches() {
+  const qc = useQueryClient();
+  const onError = useErrorToast();
+  return useMutation({
+    mutationFn: () =>
+      apiFetch<RefreshResult>("/api/matches/refresh", {
+        method: "POST",
+        body: JSON.stringify(readFilterOptions()),
+      }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["matches"] }),
+    onError: onError("Could not refresh matches"),
+  });
+}
+
+export function useUpdateMatch() {
+  const qc = useQueryClient();
+  const onError = useErrorToast();
+  return useMutation({
+    mutationFn: ({ id, ...body }: { id: number; status?: MatchStatus; filteredOut?: boolean }) =>
+      apiFetch<{ id: number; status: MatchStatus; filteredOut: boolean }>(`/api/matches/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify(body),
+      }),
+    onSuccess: (_data, vars) => {
+      qc.invalidateQueries({ queryKey: ["matches"] });
+      qc.invalidateQueries({ queryKey: queryKeys.match(vars.id) });
+    },
+    onError: onError("Could not update this job"),
+  });
+}
+
+export function useExplainMatch() {
+  const qc = useQueryClient();
+  const onError = useErrorToast();
+  return useMutation({
+    mutationFn: (id: number) => apiFetch<ExplainResult>(`/api/matches/${id}/explain`, { method: "POST" }),
+    onSuccess: (data, id) => {
+      const patch = (m: MatchItem): MatchItem => (m.id === id ? { ...m, explanation: data.explanation } : m);
+      qc.setQueriesData<MatchItem[]>({ queryKey: ["matches"] }, (old) => old?.map(patch));
+      qc.setQueryData<MatchItem>(queryKeys.match(id), (old) => (old ? patch(old) : old));
+    },
+    onError: onError("Could not explain this match"),
+  });
+}

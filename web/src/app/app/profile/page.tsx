@@ -1,23 +1,23 @@
 import type { Metadata } from "next";
 
-import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { PageHeader } from "@/components/layout/page-parts";
+import { PreferencesEditor } from "@/components/preferences/preferences-editor";
+import { ResumeSkills } from "@/components/preferences/resume-skills";
 
 export const metadata: Metadata = {
   title: "Profile — JobPilot",
+  description: "Edit your job preferences and resume skills.",
 };
 
 export default function ProfilePage() {
   return (
     <div className="space-y-4">
-      <h1 className="text-2xl font-semibold tracking-tight">Profile</h1>
-      <Card>
-        <CardHeader>
-          <CardTitle>Resume &amp; preferences coming in Phase 5 &amp; 6</CardTitle>
-          <CardDescription>
-            Your parsed target roles, constraints, and extracted canonical skills will live here.
-          </CardDescription>
-        </CardHeader>
-      </Card>
+      <PageHeader
+        title="Profile"
+        description="Your filters and skills drive ranking. Changes apply the next time you refresh matches."
+      />
+      <PreferencesEditor />
+      <ResumeSkills />
     </div>
   );
 }

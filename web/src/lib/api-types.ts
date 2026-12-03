@@ -1,0 +1,144 @@
+/** Client-side shapes of the JobPilot JSON API (mirrors the route handlers under src/app/api). */
+
+export type WorkMode = "remote" | "hybrid" | "onsite" | "any";
+export type MatchStatus = "new" | "saved" | "dismissed" | "applied";
+
+export interface ParsedPreferences {
+  roles: string[];
+  seniority: string[];
+  work_mode: WorkMode;
+  locations: string[];
+  must_have_skills: string[];
+  nice_to_have_skills: string[];
+  excluded_industries: string[];
+  excluded_companies: string[];
+  min_salary: number | null;
+  employment_types: string[];
+}
+
+export interface PreferencesData {
+  rawText: string;
+  parsed: ParsedPreferences;
+  version: number;
+  updatedAt: string | null;
+  cacheHit?: boolean;
+}
+
+export interface ProfileData {
+  resumeText: string;
+  skills: string[];
+  other?: string[];
+  updatedAt: string | null;
+}
+
+export interface SkillGap {
+  skill: string;
+  importance: "high" | "medium" | "low";
+  suggestion: string;
+}
+
+export interface Explanation {
+  summary: string;
+  why_fit: string[];
+  gaps: SkillGap[];
+}
+
+export interface JobFlag {
+  flag_type: string;
+  reason: string;
+}
+
+export interface ScoreBreakdown {
+  skill_overlap: number;
+  role_match: number;
+  work_mode_location: number;
+  freshness: number;
+  quality: number;
+}
+
+export interface MatchJob {
+  title: string;
+  company: string;
+  location: string | null;
+  isRemote: boolean;
+  employmentType: string | null;
+  seniority: string | null;
+  salaryMin: number | null;
+  salaryMax: number | null;
+  currency: string | null;
+  skills: string[];
+  applyUrl: string;
+  postedAt: string | null;
+  qualityScore: number;
+  flags: JobFlag[];
+  descriptionText?: string;
+}
+
+export interface MatchItem {
+  id: number;
+  jobId: number;
+  score: number;
+  scoreBreakdown: Partial<ScoreBreakdown>;
+  explanation: Explanation | null;
+  status: MatchStatus;
+  filteredOut: boolean;
+  filterReason: string | null;
+  filterOverride: boolean;
+  job: MatchJob;
+}
+
+export interface MatchSummary {
+  visible: number;
+  filtered: number;
+  saved: number;
+  applied: number;
+  dismissed: number;
+  lastRefreshedAt: string | null;
+  filteredByReason: { reason: string; count: number }[];
+}
+
+export interface RefreshResult {
+  candidates: number;
+  matched: number;
+  filteredOut: number;
+  inserted: number;
+  pruned: number;
+  explainedTop: number;
+  budgetNotice: string | null;
+}
+
+export interface ExplainResult {
+  explanation: Explanation;
+  fallback: boolean;
+  cacheHit: boolean;
+  notice?: string | null;
+}
+
+export interface PipelineRun {
+  id: number;
+  startedAt: string;
+  finishedAt: string | null;
+  status: string;
+  trigger: string;
+  stats: Record<string, unknown>;
+}
+
+export interface PipelineStatus {
+  latestRun: PipelineRun | null;
+  recentRuns: PipelineRun[];
+  counts: { activeJobs: number; distinctCompanies: number; distinctSources: number };
+  llm: { cacheHitRate: number; totalEvents: number; liveCallsToday: number; dailyBudget: number };
+}
+
+export const EMPTY_PREFERENCES: ParsedPreferences = {
+  roles: [],
+  seniority: [],
+  work_mode: "any",
+  locations: [],
+  must_have_skills: [],
+  nice_to_have_skills: [],
+  excluded_industries: [],
+  excluded_companies: [],
+  min_salary: null,
+  employment_types: [],
+};

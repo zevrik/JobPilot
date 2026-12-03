@@ -20,6 +20,18 @@
   --destructive-foreground: #ffffff;
   --ring: #2563eb;
   --radius: 0.75rem;
+  /* Status colors: text/background pairs keep >= 4.5:1 contrast. */
+  --success: #047857;
+  --success-soft: #ecfdf5;
+  --warning: #b45309;
+  --warning-soft: #fffbeb;
+  --danger: #b91c1c;
+  --danger-soft: #fef2f2;
+  --shadow-card: 0 1px 2px rgb(15 23 42 / 0.04), 0 1px 3px rgb(15 23 42 / 0.06);
+  /* Charts: accent fill (validated vs surface) over a lighter step of the same hue. */
+  --chart: #2563eb;
+  --chart-track: #dbeafe;
+  --chart-grid: #e2e8f0;
 }
 
 .dark {
@@ -39,6 +51,16 @@
   --destructive: #ef4444;
   --destructive-foreground: #ffffff;
   --ring: #3b82f6;
+  --success: #6ee7b7;
+  --success-soft: #022c22;
+  --warning: #fcd34d;
+  --warning-soft: #2a1a04;
+  --danger: #fca5a5;
+  --danger-soft: #2a0b0b;
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.3);
+  --chart: #3b82f6;
+  --chart-track: #172554;
+  --chart-grid: #1e293b;
 }
 
 @theme inline {
@@ -58,6 +80,16 @@
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
   --color-ring: var(--ring);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --shadow-card: var(--shadow-card);
+  --color-chart: var(--chart);
+  --color-chart-track: var(--chart-track);
+  --color-chart-grid: var(--chart-grid);
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
 }
 
@@ -65,4 +97,33 @@ body {
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-sans);
+}
+
+/* Native <dialog> drawer + palette: backdrop and slide-in. */
+dialog::backdrop {
+  background: rgb(2 6 23 / 0.55);
+}
+
+dialog.drawer[open] {
+  animation: drawer-in 180ms ease-out;
+}
+
+@keyframes drawer-in {
+  from {
+    transform: translateX(24px);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog.drawer[open] {
+    animation: none;
+  }
+  .animate-pulse {
+    animation: none;
+  }
 }

@@ -7,7 +7,9 @@ import {
   FilterX,
   LogOut,
   Menu,
+  Search,
   Settings,
+  Sparkles,
   UserCircle,
   X,
 } from "lucide-react";
@@ -15,12 +17,17 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, type ReactNode } from "react";
 
+import { CommandPalette } from "@/components/layout/command-palette";
+import { Logo } from "@/components/layout/site-chrome";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
+import { JobDrawer } from "@/components/matches/job-drawer";
 import { useAuth } from "@/components/providers/auth-provider";
 import { Button } from "@/components/ui/button";
+import { useMatchDetail } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 
 const NAV_ITEMS = [
+  { href: "/app/onboarding", label: "Get started", icon: Sparkles },
   { href: "/app/matches", label: "Matches", icon: BriefcaseBusiness },
   { href: "/app/filtered", label: "Filtered out", icon: FilterX },
   { href: "/app/saved", label: "Saved", icon: Bookmark },
@@ -34,6 +41,10 @@ export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const { user, dbUser, signOut } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  // A match picked in the command palette opens in a drawer on top of the current page.
+  const [paletteMatchId, setPaletteMatchId] = useState<number | null>(null);
+  const paletteMatch = useMatchDetail(paletteMatchId);
 
   const displayLabel =
     dbUser?.displayName || user?.displayName || dbUser?.email || user?.email || "Account";
@@ -67,9 +78,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       {/* Desktop sidebar */}
       <aside className="hidden w-60 shrink-0 border-r border-border bg-card md:flex md:flex-col">
         <div className="flex h-14 items-center border-b border-border px-4">
-          <Link href="/" className="text-base font-semibold tracking-tight">
-            JobPilot
-          </Link>
+          <Logo />
         </div>
         {navContent}
       </aside>
@@ -84,9 +93,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           />
           <aside className="relative z-10 flex w-64 flex-col border-r border-border bg-card">
             <div className="flex h-14 items-center justify-between border-b border-border px-4">
-              <Link href="/" className="text-base font-semibold tracking-tight">
-                JobPilot
-              </Link>
+              <Logo />
               <Button
                 variant="ghost"
                 size="icon"
@@ -119,7 +126,18 @@ export function AppShell({ children }: { children: ReactNode }) {
             </span>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 sm:gap-3">
+            <button
+              type="button"
+              onClick={() => setPaletteOpen(true)}
+              aria-keyshortcuts="Control+K Meta+K"
+              className="flex h-9 items-center gap-2 rounded-lg border border-border px-2.5 text-sm text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <Search className="h-4 w-4" aria-hidden="true" />
+              <span className="hidden sm:inline">Search</span>
+              <kbd className="hidden rounded border border-border bg-muted px-1.5 font-sans text-[11px] lg:inline">Ctrl K</kbd>
+              <span className="sr-only sm:hidden">Open command palette</span>
+            </button>
             <ThemeToggle />
             <div className="flex items-center gap-2 rounded-lg border border-border px-3 py-1.5 text-sm">
               <span className="max-w-[160px] truncate font-medium">
@@ -139,8 +157,21 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         </header>
 
-        <main className="flex-1 p-4 sm:p-6">{children}</main>
+        <main id="main" className="mx-auto w-full max-w-6xl flex-1 p-4 sm:p-6">{children}</main>
       </div>
+
+      <CommandPalette
+        navItems={NAV_ITEMS}
+        open={paletteOpen}
+        onOpenChange={setPaletteOpen}
+        onOpenMatch={setPaletteMatchId}
+      />
+      <JobDrawer
+        open={paletteMatchId !== null}
+        match={paletteMatch.data ?? null}
+        loading={paletteMatch.isPending}
+        onClose={() => setPaletteMatchId(null)}
+      />
     </div>
   );
 }

@@ -63,3 +63,10 @@ export async function withTransaction<T>(fn: (tx: QueryFn) => Promise<T>): Promi
     client.release();
   }
 }
+
+/** Close the pool (CLI scripts only; the web server keeps it for the process lifetime). */
+export async function closePool(): Promise<void> {
+  const pool = globalForPg.jobpilotPool;
+  globalForPg.jobpilotPool = undefined;
+  await pool?.end();
+}

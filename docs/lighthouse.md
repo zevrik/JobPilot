@@ -22,4 +22,20 @@ Localhost has no network latency, so the deployed numbers will differ.
 
 ## Run 2: deployed URL (Phase 8)
 
-Not run yet.
+Production deployment on Vercel, with the Phase 8 security headers (CSP and others) and Sentry active.
+
+- Date: 2026-12-04
+- URL: `https://job-pilot-lovat-delta.vercel.app/`
+- Lighthouse 13.7.0, Chrome (headless), default throttling (Vercel edge bom1, functions in iad1)
+- Command: `npx lighthouse@13 https://job-pilot-lovat-delta.vercel.app/ [--preset=desktop]`
+
+| Preset | Performance | Accessibility | Best practices | SEO | FCP | LCP | TBT | CLS | Speed Index |
+|---|---|---|---|---|---|---|---|---|---|
+| Mobile (default) | 99 | 100 | 100 | 100 | 1.0 s | 2.0 s | 80 ms | 0 | 1.0 s |
+| Desktop | 100 | 100 | 100 | 100 | 0.3 s | 0.4 s | 0 ms | 0.001 | 0.4 s |
+
+No opportunity above 100 ms of estimated savings in either run.
+
+An earlier run on the same day scored 96 for best practices on both presets: Zod's one-time
+`new Function("")` probe was blocked by the CSP and logged as a DevTools issue. Setting
+`z.config({ jitless: true })` in `src/instrumentation-client.ts` removed it; the numbers above are after that fix.

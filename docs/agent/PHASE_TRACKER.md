@@ -1,6 +1,6 @@
 # PHASE_TRACKER.md (agents update this file; humans approve)
 
-Current phase: **8**   |   Last updated: 2026-12-04
+Current phase: **8** (awaiting approval)   |   Last updated: 2026-12-04
 
 | # | Phase | Status | Human approved | Evidence (PR / run link) |
 |---|---|---|---|---|
@@ -12,7 +12,7 @@ Current phase: **8**   |   Last updated: 2026-12-04
 | 5 | Gemini layer (parse, cache, rank, explain) | [x] done (agent) | [x] | commits 22cae4a, a685a06, 001211e on main; CI green (confirmed by human); vitest 39/39; migration 0004 applied; budget race 10 parallel -> 3 ok / 7 blocked (real DB); live: smoke 1 call + HIT, routes parse/extract/explain, refresh top-3 parallel then 3 HITs |
 | 6 | SaaS-level frontend | [x] done (agent) | [x] | commit 4da342e on main; prod build: 36/36 page checks (9 pages x 360/768/1280 light + 1280 dark) with 0 console errors, 0 axe WCAG 2.1 AA violations, 0 overflow; flows pass (drawer, Ctrl+K, Show anyway, Saved board, chart tooltip/table); new user prefs -> ranked cards 21.6s (first run, live Gemini); /demo 5 loads: llm_events 73 -> 73; Lighthouse local mobile 94/100/100/100, desktop 100/100/100/100 (docs/lighthouse.md) |
 | 7 | Testing (pytest, Vitest, Playwright) | [x] done (agent) | [x] | commit 627dd1f on main; pytest 100 passed (10 DB integration tests on local Postgres 16; skipped without PIPELINE_TEST_DATABASE_URL), rule modules 100% covered (gate 90%); Vitest 91 passed, ranking+llm 97.8% stmts / 89.96% branches / 100% funcs / 98.92% lines (gates 90/85/90/90); Playwright 2 passed (Auth Emulator sign-in, LLM_MODE=mock); broken-rule check local: STALE_DAYS 61 -> 6 pytest failures, skill weight 39 -> 4 Vitest failures (both reverted); actionlint clean |
-| 8 | Deploy + monitoring | [~] in progress (agent) | [ ] | local done: @sentry/nextjs client/server/edge init (no PII collection), source maps upload only with SENTRY_AUTH_TOKEN (Vercel); security headers + CSP (Firebase, Sentry allowed); instrumentation files live in web/src/ (Next.js only loads them there with a src/ app dir); temp protected test route on local prod build: 401 unauth, 500 with token, server log client=true delivered=true (event d1824cf4...), then deleted (absent from build routes); Playwright 2 passed with CSP enforced, 0 console errors; lint/typecheck/Vitest 91/coverage/build green; live (b153ff7): /api/health 200 {status ok, db ok}; all security headers served; /demo 10 loads llm_events 88 -> 88; BUG: every route importing firebase-admin returned empty 500 on Vercel. Vercel log: ERR_REQUIRE_ESM, jwks-rsa@4 require() of ESM-only jose@6 (Vercel's runtime rejects require(esm); local Node 22 allows it). Reproduced locally with node --no-experimental-require-module (14.5.1 fails, 13.10.0 loads) -> firebase-admin ^13.10.0 (jwks-rsa 3 -> jose 4, CJS); after fix local prod: /api/me 401 no token, 401 bad token, 200 valid token; audit 36/36; Playwright 2 passed; Vitest 91 + coverage gates green; engines.node 22.x kept (matches CI); Zod eval probe blocked by CSP (Lighthouse best-practices 96) -> z.config({ jitless: true }) in instrumentation-client, local 0 CSP violations. Pending: redeploy, live auth re-check, Sentry issue confirmation, Lighthouse Run 2, UptimeRobot, PR preview |
+| 8 | Deploy + monitoring | [x] done (agent) | [ ] | commits 29860bf, b153ff7, 49f1dc0, 852deb0, da9f084 + this one; Sentry: client/server/edge (instrumentation in web/src/, no PII collection), source maps uploaded by the Vercel build; temp protected test route -> issue JOBPILOT-1 seen in Sentry, route deleted; Sentry also caught the live auth crash (JOBPILOT-2: firebase-admin 14 -> jwks-rsa 4 require() of ESM-only jose 6, rejected by Vercel's runtime) -> firebase-admin ^13.10.0, reproduced + fixed locally with --no-experimental-require-module; security headers + CSP live (Zod jitless, 0 CSP violations); live: /api/health 200 {status ok, db ok}, /api/me 401/401/200 (none/bad/valid token), audit 36/36 (360/768/1280 + dark, signed in, 0 console errors, 0 axe, 0 overflow), flows 12/12 incl. new user prefs -> ranked cards 11.5s (live Gemini, llm_events +4), /demo 15 loads 0 LLM events; Lighthouse Run 2 live mobile 99/100/100/100, desktop 100x4; Playwright 2 passed, Vitest 91 + coverage gates green |
 | 9 | Final proof (docs, metrics, resume) | [ ] | [ ] | |
 
 Status values: `[ ] not started` -> `[~] in progress` -> `[x] done (agent)` -> human sets approved.
@@ -20,10 +20,13 @@ Status values: `[ ] not started` -> `[~] in progress` -> `[x] done (agent)` -> h
 ## Open human actions
 1. Optional cleanup: Firebase Auth test user `jobpilot-phase5-verify` and its `users`/`matches`/`preferences`/`user_profiles` rows (created during Phase 5 verification).
 2. Phase 6 test user `jobpilot-phase6-newuser` (Firebase uid; DB rows created by the new-user flow check): optional cleanup. Keep the demo user `firebase_uid = 'demo-public'`: `/demo` reads it.
-3. Re-run Lighthouse on the deployed URL in Phase 8 and add it to `docs/lighthouse.md` (Phase 6 numbers are from a local production build).
-4. Phase 7: make the CI checks `web`, `e2e`, `pipeline` (and `secrets-scan`) required in GitHub branch protection for `main`.
-5. Phase 7 acceptance: change one rule threshold on a branch, push, and confirm CI fails (verified locally, not yet in CI).
-6. Decide on Dependabot bump `b2a0234` (pipeline image `python:3.12-slim` -> `python:3.15-slim`); AGENTS.md fixes the stack at Python 3.12 and CI tests 3.12.
+3. Phase 7: make the CI checks `web`, `e2e`, `pipeline` (and `secrets-scan`) required in GitHub branch protection for `main`.
+4. Phase 7 acceptance: change one rule threshold on a branch, push, and confirm CI fails (verified locally, not yet in CI).
+5. Decide on Dependabot bump `b2a0234` (pipeline image `python:3.12-slim` -> `python:3.15-slim`); AGENTS.md fixes the stack at Python 3.12 and CI tests 3.12.
+6. Phase 8: UptimeRobot HTTPS monitor on `https://job-pilot-lovat-delta.vercel.app/api/health`, 5-minute interval, email alert.
+7. Phase 8: open a pull request and confirm Vercel posts a preview URL; confirm Preview env uses `LLM_MODE=mock` (Production only is `live`).
+8. Phase 8: real Google sign-in on a phone at the live URL (agent checks inject a Firebase session; the Google popup needs `job-pilot-lovat-delta.vercel.app` in Firebase Authorized domains).
+9. Phase 8: resolve Sentry issues JOBPILOT-1 (planned test) and JOBPILOT-2 (fixed by firebase-admin 13); optional cleanup of test user `jobpilot-phase8-newuser`.
 
 ## Decisions log (ADR-lite)
 | Date | Decision | Reason |

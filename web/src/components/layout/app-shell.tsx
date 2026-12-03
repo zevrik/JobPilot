@@ -1,0 +1,146 @@
+"use client";
+
+import {
+  Activity,
+  Bookmark,
+  BriefcaseBusiness,
+  FilterX,
+  LogOut,
+  Menu,
+  Settings,
+  UserCircle,
+  X,
+} from "lucide-react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useState, type ReactNode } from "react";
+
+import { ThemeToggle } from "@/components/layout/theme-toggle";
+import { useAuth } from "@/components/providers/auth-provider";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+
+const NAV_ITEMS = [
+  { href: "/app/matches", label: "Matches", icon: BriefcaseBusiness },
+  { href: "/app/filtered", label: "Filtered out", icon: FilterX },
+  { href: "/app/saved", label: "Saved", icon: Bookmark },
+  { href: "/app/profile", label: "Profile", icon: UserCircle },
+  { href: "/app/pipeline", label: "Pipeline", icon: Activity },
+  { href: "/app/settings", label: "Settings", icon: Settings },
+] as const;
+
+/** Authenticated workspace shell with navigation sidebar, top bar, and user menu. */
+export function AppShell({ children }: { children: ReactNode }) {
+  const pathname = usePathname();
+  const { user, dbUser, signOut } = useAuth();
+  const [mobileOpen, setMobileOpen] = useState(false);
+
+  const displayLabel =
+    dbUser?.displayName || user?.displayName || dbUser?.email || user?.email || "Account";
+
+  const navContent = (
+    <nav aria-label="Workspace navigation" className="flex flex-col gap-1 p-3">
+      {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
+        const active = pathname === href || pathname.startsWith(`${href}/`);
+        return (
+          <Link
+            key={href}
+            href={href}
+            onClick={() => setMobileOpen(false)}
+            className={cn(
+              "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              active
+                ? "bg-accent text-accent-foreground"
+                : "text-muted-foreground hover:bg-muted hover:text-foreground",
+            )}
+          >
+            <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{label}</span>
+          </Link>
+        );
+      })}
+    </nav>
+  );
+
+  return (
+    <div className="flex min-h-screen bg-background text-foreground">
+      {/* Desktop sidebar */}
+      <aside className="hidden w-60 shrink-0 border-r border-border bg-card md:flex md:flex-col">
+        <div className="flex h-14 items-center border-b border-border px-4">
+          <Link href="/" className="text-base font-semibold tracking-tight">
+            JobPilot
+          </Link>
+        </div>
+        {navContent}
+      </aside>
+
+      {/* Mobile navigation overlay */}
+      {mobileOpen && (
+        <div className="fixed inset-0 z-50 flex md:hidden">
+          <div
+            className="fixed inset-0 bg-black/50"
+            onClick={() => setMobileOpen(false)}
+            aria-hidden="true"
+          />
+          <aside className="relative z-10 flex w-64 flex-col border-r border-border bg-card">
+            <div className="flex h-14 items-center justify-between border-b border-border px-4">
+              <Link href="/" className="text-base font-semibold tracking-tight">
+                JobPilot
+              </Link>
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label="Close navigation menu"
+                onClick={() => setMobileOpen(false)}
+              >
+                <X className="h-4 w-4" />
+              </Button>
+            </div>
+            {navContent}
+          </aside>
+        </div>
+      )}
+
+      {/* Main area */}
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="flex h-14 items-center justify-between border-b border-border bg-card px-4 sm:px-6">
+          <div className="flex items-center gap-2">
+            <Button
+              variant="ghost"
+              size="icon"
+              className="md:hidden"
+              aria-label="Open navigation menu"
+              onClick={() => setMobileOpen(true)}
+            >
+              <Menu className="h-5 w-5" />
+            </Button>
+            <span className="text-sm font-medium text-muted-foreground md:hidden">
+              JobPilot
+            </span>
+          </div>
+
+          <div className="flex items-center gap-3">
+            <ThemeToggle />
+            <div className="flex items-center gap-2 rounded-lg border border-border px-3 py-1.5 text-sm">
+              <span className="max-w-[160px] truncate font-medium">
+                {displayLabel}
+              </span>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={signOut}
+                aria-label="Sign out"
+                className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Sign out</span>
+              </Button>
+            </div>
+          </div>
+        </header>
+
+        <main className="flex-1 p-4 sm:p-6">{children}</main>
+      </div>
+    </div>
+  );
+}

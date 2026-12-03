@@ -3,7 +3,7 @@ import { z } from "zod";
 
 import { BadRequestError, handleApiError } from "@/server/api-response";
 import { requireUser } from "@/server/auth";
-import { query } from "@/server/db";
+import { query, withTransaction } from "@/server/db";
 import { LlmBudgetError } from "@/server/llm/budget";
 import { ParsedPreferencesSchema } from "@/server/llm/schemas";
 import { buildFallbackExplanation, explainMatch } from "@/server/llm/tasks";
@@ -152,9 +152,6 @@ export async function POST(request: Request): Promise<NextResponse> {
     const filteredFlags: boolean[] = [];
     const filterReasons: Array<string | null> = [];
 
-    let matchedCount = 0;
-    let filteredOutCount = 0;
-
     for (const row of candidates) {
       const ranked = rankJob(
         {
@@ -186,65 +183,66 @@ export async function POST(request: Request): Promise<NextResponse> {
       breakdowns.push(JSON.stringify(ranked.scoreBreakdown));
       filteredFlags.push(ranked.filteredOut);
       filterReasons.push(ranked.filterReason);
-
-      if (ranked.filteredOut) {
-        filteredOutCount += 1;
-      } else {
-        matchedCount += 1;
-      }
     }
 
-    if (jobIds.length > 0) {
-      await query(
+    // Write scores in one transaction: update rows that exist, insert only new ones (an upsert
+    // would burn a bigserial id per candidate on every refresh), then drop stale untouched rows.
+    const written = await withTransaction(async (tx) => {
+      const rowSchema = z.object({ filtered_out: z.boolean() });
+      const updated = await tx(
         `
-        INSERT INTO matches (
-          user_id, job_id, score, score_breakdown, status, filtered_out, filter_reason, created_at, updated_at
-        )
-        SELECT
-          $1::uuid,
-          t.job_id,
-          t.score,
-          t.score_breakdown,
-          'new',
-          t.filtered_out,
-          t.filter_reason,
-          now(),
-          now()
-        FROM unnest(
-          $2::bigint[],
-          $3::numeric[],
-          $4::jsonb[],
-          $5::boolean[],
-          $6::text[]
-        ) AS t(job_id, score, score_breakdown, filtered_out, filter_reason)
-        ON CONFLICT (user_id, job_id) DO UPDATE SET
-          score = EXCLUDED.score,
-          score_breakdown = EXCLUDED.score_breakdown,
-          filtered_out = EXCLUDED.filtered_out,
-          filter_reason = EXCLUDED.filter_reason,
-          -- Inputs (preferences, skills, job) may have changed; re-explaining identical inputs is an llm_cache hit.
-          explanation = NULL,
-          updated_at = now();
+        UPDATE matches m
+        SET score = t.score,
+            score_breakdown = t.score_breakdown,
+            -- A user's "Show anyway" keeps the job visible; the reason is kept for the UI.
+            filtered_out = t.filtered_out AND NOT m.filter_override,
+            filter_reason = t.filter_reason,
+            -- Inputs (preferences, skills, job) may have changed; identical inputs re-explain from llm_cache.
+            explanation = NULL,
+            updated_at = now()
+        FROM unnest($2::bigint[], $3::numeric[], $4::jsonb[], $5::boolean[], $6::text[])
+          AS t(job_id, score, score_breakdown, filtered_out, filter_reason)
+        WHERE m.user_id = $1::uuid AND m.job_id = t.job_id
+        RETURNING m.filtered_out;
         `,
         [user.id, jobIds, scores, breakdowns, filteredFlags, filterReasons],
-        z.looseObject({}),
+        rowSchema,
       );
-    }
+      const inserted = await tx(
+        `
+        INSERT INTO matches (user_id, job_id, score, score_breakdown, status, filtered_out, filter_reason)
+        SELECT $1::uuid, t.job_id, t.score, t.score_breakdown, 'new', t.filtered_out, t.filter_reason
+        FROM unnest($2::bigint[], $3::numeric[], $4::jsonb[], $5::boolean[], $6::text[])
+          AS t(job_id, score, score_breakdown, filtered_out, filter_reason)
+        WHERE NOT EXISTS (
+          SELECT 1 FROM matches m WHERE m.user_id = $1::uuid AND m.job_id = t.job_id
+        )
+        ON CONFLICT (user_id, job_id) DO NOTHING
+        RETURNING filtered_out;
+        `,
+        [user.id, jobIds, scores, breakdowns, filteredFlags, filterReasons],
+        rowSchema,
+      );
+      // Drop untouched matches whose job is no longer a candidate; keep anything the user acted on.
+      const pruned = await tx(
+        `
+        DELETE FROM matches
+        WHERE user_id = $1::uuid
+          AND status = 'new'
+          AND NOT filter_override
+          AND NOT (job_id = ANY($2::bigint[]))
+        RETURNING id;
+        `,
+        [user.id, jobIds],
+        z.object({ id: z.coerce.number().int() }),
+      );
+      return { rows: [...updated, ...inserted], inserted: inserted.length, pruned: pruned.length };
+    });
 
-    // Drop untouched matches whose job is no longer a candidate; keep anything the user acted on.
-    const pruned = await query(
-      `
-      DELETE FROM matches
-      WHERE user_id = $1::uuid
-        AND status = 'new'
-        AND NOT (job_id = ANY($2::bigint[]))
-      RETURNING id;
-      `,
-      [user.id, jobIds],
-      z.object({ id: z.coerce.number().int() }),
-    );
+    const matchedCount = written.rows.filter((r) => !r.filtered_out).length;
+    const filteredOutCount = written.rows.length - matchedCount;
 
-    // Generate AI explanations for the top 3 non-filtered matches lacking one
+    // Explain the top 3 visible matches. Calls run in parallel; each reserves its own budget slot.
     const topMatches = await query(
       `
       SELECT
@@ -259,61 +257,59 @@ export async function POST(request: Request): Promise<NextResponse> {
       JOIN companies c ON c.id = j.company_id
       WHERE m.user_id = $1::uuid
         AND m.filtered_out = false
-      ORDER BY m.score DESC
+      ORDER BY m.score DESC, m.id ASC
       LIMIT 3;
       `,
       [user.id],
       TopMatchRowSchema,
     );
 
-    let budgetExceeded = false;
-    let explainedCount = 0;
-
-    for (const top of topMatches) {
-      if (top.explanation !== null) continue;
-      let explanationData;
-      try {
-        const res = await explainMatch({
-          preferences,
-          userSkills,
-          job: {
-            title: top.title,
-            company: top.company_name,
-            skills: top.skills,
-            description: top.description_text,
-          },
-          userId: user.id,
-        });
-        explanationData = res.data;
-      } catch (err) {
-        if (err instanceof LlmBudgetError) {
-          budgetExceeded = true;
-        }
-        explanationData = buildFallbackExplanation({
-          preferences,
-          userSkills,
-          job: {
-            title: top.title,
-            company: top.company_name,
-            skills: top.skills,
-          },
-        });
-      }
-
-      await query(
-        "UPDATE matches SET explanation = $1::jsonb, updated_at = now() WHERE id = $2::bigint AND user_id = $3::uuid;",
-        [JSON.stringify(explanationData), top.match_id, user.id],
-        z.looseObject({}),
-      );
-      explainedCount += 1;
-    }
+    const explained = await Promise.all(
+      topMatches
+        .filter((top) => top.explanation === null)
+        .map(async (top) => {
+          let budgetBlocked = false;
+          let explanation;
+          try {
+            explanation = (
+              await explainMatch({
+                preferences,
+                userSkills,
+                job: {
+                  title: top.title,
+                  company: top.company_name,
+                  skills: top.skills,
+                  description: top.description_text,
+                },
+                userId: user.id,
+              })
+            ).data;
+          } catch (err) {
+            budgetBlocked = err instanceof LlmBudgetError;
+            explanation = buildFallbackExplanation({
+              preferences,
+              userSkills,
+              job: { title: top.title, company: top.company_name, skills: top.skills },
+            });
+          }
+          await query(
+            "UPDATE matches SET explanation = $1::jsonb, updated_at = now() WHERE id = $2::bigint AND user_id = $3::uuid;",
+            [JSON.stringify(explanation), top.match_id, user.id],
+            z.looseObject({}),
+          );
+          return { budgetBlocked };
+        }),
+    );
+    const budgetExceeded = explained.some((e) => e.budgetBlocked);
+    const explainedCount = explained.length;
 
     return NextResponse.json({
       data: {
         candidates: candidates.length,
         matched: matchedCount,
         filteredOut: filteredOutCount,
-        pruned: pruned.length,
+        inserted: written.inserted,
+        pruned: written.pruned,
         explainedTop: explainedCount,
         budgetNotice: budgetExceeded
           ? "Daily Gemini quota reached; deterministic fallback explanations were used."

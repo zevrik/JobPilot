@@ -4,7 +4,12 @@ import { GoogleGenAI } from "@google/genai";
 import { z } from "zod";
 
 import { getServerEnv, type ServerEnv } from "@/lib/env";
-import { checkBudget, LlmBudgetError, recordLlmEvent } from "@/server/llm/budget";
+import {
+  finalizeLlmEvent,
+  LlmBudgetError,
+  recordLlmEvent,
+  reserveLiveCall,
+} from "@/server/llm/budget";
 import { buildCacheKey, lookupCache, storeCache } from "@/server/llm/cache";
 import { buildMockResponse } from "@/server/llm/mock";
 import type { LlmTaskName } from "@/server/llm/schemas";
@@ -71,6 +76,13 @@ function isRetryableServerError(err: unknown): boolean {
   if (status !== null && status >= 500 && status < 600) return true;
   const msg = err instanceof Error ? err.message : String(err);
   return /ECONNRESET|ETIMEDOUT|fetch failed|network/i.test(msg);
+}
+
+/** One log line per outcome; only a key prefix is printed, never inputs, outputs, or secrets. */
+function logLlm(task: string, mode: string, key: string, cache: string, detail: string): void {
+  console.info(
+    `[llm] task=${task} mode=${mode} cache=${cache.padEnd(5)} key=${key.slice(0, 4)}.. ${detail}`,
+  );
 }
 
 function sleep(ms: number): Promise<void> {
@@ -165,6 +177,7 @@ export async function generateJson<T>(
       tokensIn: 0,
       tokensOut: 0,
     });
+    logLlm(params.task, isMock ? "mock" : "live", key, "HIT", `hit_count=${cached.hitCount}`);
     return {
       data: cached.data,
       cacheHit: true,
@@ -196,6 +209,7 @@ export async function generateJson<T>(
       tokensIn: 0,
       tokensOut: 0,
     });
+    logLlm(params.task, "mock", key, "MISS", "-> stored");
     return {
       data: mockData,
       cacheHit: false,
@@ -205,23 +219,17 @@ export async function generateJson<T>(
     };
   }
 
-  // 4. Budget check (throws LlmBudgetError if exhausted)
+  // 4. Reserve one call against the global and per-user daily budget (throws LlmBudgetError).
+  let eventId: number;
   try {
-    await checkBudget(params.userId);
+    ({ eventId } = await reserveLiveCall({
+      userId: params.userId,
+      task: params.task,
+      model: effectiveModel,
+      promptVersion: params.promptVersion,
+    }));
   } catch (err) {
-    if (err instanceof LlmBudgetError) {
-      await recordLlmEvent({
-        userId: params.userId,
-        task: params.task,
-        model: effectiveModel,
-        promptVersion: params.promptVersion,
-        cacheHit: false,
-        status: "budget_blocked",
-        latencyMs: 0,
-        tokensIn: null,
-        tokensOut: null,
-      });
-    }
+    if (err instanceof LlmBudgetError) logLlm(params.task, "live", key, "BLOCKED", err.message);
     throw err;
   }
 
@@ -303,17 +311,21 @@ export async function generateJson<T>(
       response: validated,
     });
 
-    await recordLlmEvent({
-      userId: params.userId,
-      task: params.task,
+    const latencyMs = Date.now() - startedAt;
+    await finalizeLlmEvent(eventId, {
       model: usedModel,
-      promptVersion: params.promptVersion,
-      cacheHit: false,
       status: fallbackUsed ? "fallback_used" : "ok",
-      latencyMs: Date.now() - startedAt,
+      latencyMs,
       tokensIn,
       tokensOut,
     });
+    logLlm(
+      params.task,
+      "live",
+      key,
+      "MISS",
+      `model=${usedModel}${fallbackUsed ? " (fallback)" : ""} ${latencyMs}ms -> stored`,
+    );
 
     return {
       data: validated,
@@ -323,17 +335,14 @@ export async function generateJson<T>(
       fallbackUsed,
     };
   } catch (err) {
-    await recordLlmEvent({
-      userId: params.userId,
-      task: params.task,
+    await finalizeLlmEvent(eventId, {
       model: usedModel,
-      promptVersion: params.promptVersion,
-      cacheHit: false,
       status: "error",
       latencyMs: Date.now() - startedAt,
       tokensIn: null,
       tokensOut: null,
     });
+    logLlm(params.task, "live", key, "ERROR", `model=${usedModel}`);
     throw err;
   }
 }

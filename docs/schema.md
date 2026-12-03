@@ -111,6 +111,7 @@ erDiagram
     text status
     boolean filtered_out
     text filter_reason
+    boolean filter_override
     timestamptz created_at
     timestamptz updated_at
   }

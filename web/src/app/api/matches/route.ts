@@ -14,6 +14,7 @@ const MatchQueryRowSchema = z.object({
   status: z.enum(["new", "saved", "dismissed", "applied"]),
   filtered_out: z.boolean(),
   filter_reason: z.string().nullable(),
+  filter_override: z.boolean(),
   title: z.string(),
   company_name: z.string(),
   location: z.string().nullable(),
@@ -55,6 +56,7 @@ export async function GET(request: Request): Promise<NextResponse> {
         m.status,
         m.filtered_out,
         m.filter_reason,
+        m.filter_override,
         j.title,
         c.name AS company_name,
         j.location,
@@ -99,6 +101,7 @@ export async function GET(request: Request): Promise<NextResponse> {
         status: r.status,
         filteredOut: r.filtered_out,
         filterReason: r.filter_reason,
+        filterOverride: r.filter_override,
         job: {
           title: r.title,
           company: r.company_name,

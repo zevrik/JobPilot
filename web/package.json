@@ -9,7 +9,7 @@
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:llm": "vitest run src/server/llm/client.test.ts"
+    "test:llm": "vitest run src/server/llm/client.test.ts --silent=false"
   },
   "dependencies": {
     "@google/genai": "^3.7.0",

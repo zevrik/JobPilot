@@ -20,10 +20,11 @@ const UpdatedMatchSchema = z.object({
   id: z.coerce.number().int(),
   status: z.enum(["new", "saved", "dismissed", "applied"]),
   filtered_out: z.boolean(),
+  filter_override: z.boolean(),
   updated_at: z.coerce.date(),
 });
 
-/** Update a match's user workflow status (saved/applied/dismissed) or override filter state. */
+/** Update a match's workflow status, or show a filtered-out job anyway (persists across refreshes). */
 export async function PATCH(
   request: Request,
   context: { params: Promise<{ id: string }> },
@@ -42,9 +43,11 @@ export async function PATCH(
       UPDATE matches
       SET status = COALESCE($1, status),
           filtered_out = COALESCE($2, filtered_out),
+          -- "Show anyway" (filteredOut=false) persists across refreshes; hiding again clears it.
+          filter_override = COALESCE(NOT $2::boolean, filter_override),
           updated_at = now()
       WHERE id = $3::bigint AND user_id = $4::uuid
-      RETURNING id, status, filtered_out, updated_at;
+      RETURNING id, status, filtered_out, filter_override, updated_at;
       `,
       [
         body.status ?? null,
@@ -65,6 +68,7 @@ export async function PATCH(
         id: updated.id,
         status: updated.status,
         filteredOut: updated.filtered_out,
+        filterOverride: updated.filter_override,
         updatedAt: updated.updated_at.toISOString(),
       },
     });

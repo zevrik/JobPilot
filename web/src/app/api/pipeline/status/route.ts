@@ -59,6 +59,7 @@ export async function GET(): Promise<NextResponse> {
           COUNT(*) FILTER (
             WHERE created_at >= date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'
               AND cache_hit = false
+              AND model NOT LIKE 'mock%'
               AND status IN ('ok', 'error', 'fallback_used')
           ) AS live_calls_today
         FROM llm_events;

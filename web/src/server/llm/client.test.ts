@@ -9,6 +9,7 @@ vi.mock("server-only", () => ({}));
 
 vi.mock("@/server/db", () => ({
   query: mockQuery,
+  withTransaction: (fn: (tx: typeof mockQuery) => Promise<unknown>) => fn(mockQuery),
 }));
 
 vi.mock("@google/genai", () => ({
@@ -65,7 +66,7 @@ function parsePrefs(rawText: string) {
 
 describe("LLM cache key stability and generateJson behavior", () => {
   const cacheStore = new Map<string, { response: unknown; hit_count: number }>();
-  const events: Array<{ status: string; cacheHit: boolean; model: string }> = [];
+  const events: Array<{ id: number; status: string; cacheHit: boolean; model: string }> = [];
   let budgetCounts = { global_today: 0, user_today: 0 };
 
   beforeEach(() => {
@@ -103,12 +104,30 @@ describe("LLM cache key stability and generateJson behavior", () => {
         });
         return [];
       }
+      if (sql.includes("pg_advisory_xact_lock")) {
+        return [];
+      }
+      if (sql.includes("INSERT INTO llm_events") && sql.includes("RETURNING id")) {
+        // Live-call reservation: (user_id, task, model, prompt_version, status)
+        const id = events.length + 1;
+        events.push({ id, model: String(params[2]), cacheHit: false, status: String(params[4]) });
+        return [{ id }];
+      }
       if (sql.includes("INSERT INTO llm_events")) {
         events.push({
+          id: events.length + 1,
           model: String(params[2]),
           cacheHit: Boolean(params[4]),
           status: String(params[5]),
         });
+        return [];
+      }
+      if (sql.includes("UPDATE llm_events")) {
+        const ev = events.find((e) => e.id === Number(params[0]));
+        if (ev) {
+          ev.model = String(params[1]);
+          ev.status = String(params[2]);
+        }
         return [];
       }
       if (sql.includes("FROM llm_events")) {

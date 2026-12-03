@@ -3,7 +3,7 @@ import "server-only";
 import { GoogleGenAI } from "@google/genai";
 import { z } from "zod";
 
-import { getServerEnv } from "@/lib/env";
+import { getServerEnv, type ServerEnv } from "@/lib/env";
 import { checkBudget, LlmBudgetError, recordLlmEvent } from "@/server/llm/budget";
 import { buildCacheKey, lookupCache, storeCache } from "@/server/llm/cache";
 import { buildMockResponse } from "@/server/llm/mock";
@@ -11,6 +11,24 @@ import type { LlmTaskName } from "@/server/llm/schemas";
 
 const GEMINI_TIMEOUT_MS = 20_000;
 const MAX_5XX_RETRIES = 2;
+const MOCK_MODEL_ID = "mock";
+
+interface LiveConfig {
+  apiKey: string;
+  model: string;
+  fallbackModel: string | null;
+}
+
+function requireLiveConfig(env: ServerEnv): LiveConfig {
+  if (!env.GEMINI_API_KEY || !env.GEMINI_MODEL) {
+    throw new Error("GEMINI_API_KEY and GEMINI_MODEL must be set when LLM_MODE=live.");
+  }
+  return {
+    apiKey: env.GEMINI_API_KEY,
+    model: env.GEMINI_MODEL,
+    fallbackModel: env.GEMINI_FALLBACK_MODEL ?? null,
+  };
+}
 
 export interface GenerateJsonParams<T> {
   task: LlmTaskName;
@@ -123,7 +141,8 @@ export async function generateJson<T>(
 ): Promise<GenerateJsonResult<T>> {
   const env = getServerEnv();
   const isMock = env.LLM_MODE === "mock";
-  const effectiveModel = isMock ? `mock:${env.GEMINI_MODEL}` : env.GEMINI_MODEL;
+  // Mock responses live in their own cache namespace so they can never be served as live output.
+  const effectiveModel = isMock ? MOCK_MODEL_ID : requireLiveConfig(env).model;
 
   const key = buildCacheKey({
     task: params.task,
@@ -206,16 +225,13 @@ export async function generateJson<T>(
     throw err;
   }
 
-  if (!env.GEMINI_API_KEY) {
-    throw new Error("GEMINI_API_KEY is required when LLM_MODE=live");
-  }
-
+  const live = requireLiveConfig(env);
   const ai = params.sdkFactory
-    ? params.sdkFactory(env.GEMINI_API_KEY)
-    : new GoogleGenAI({ apiKey: env.GEMINI_API_KEY });
+    ? params.sdkFactory(live.apiKey)
+    : new GoogleGenAI({ apiKey: live.apiKey });
 
   const startedAt = Date.now();
-  let usedModel = env.GEMINI_MODEL;
+  let usedModel = live.model;
   let fallbackUsed = false;
 
   try {
@@ -228,18 +244,18 @@ export async function generateJson<T>(
     try {
       rawResp = await callModelWithRetries({
         ai,
-        model: env.GEMINI_MODEL,
+        model: live.model,
         systemInstruction: params.systemInstruction,
         userPrompt: params.userPrompt,
         schema: params.schema,
       });
     } catch (err) {
-      if (isRateLimitError(err) && env.GEMINI_FALLBACK_MODEL !== env.GEMINI_MODEL) {
+      if (isRateLimitError(err) && live.fallbackModel && live.fallbackModel !== live.model) {
         fallbackUsed = true;
-        usedModel = env.GEMINI_FALLBACK_MODEL;
+        usedModel = live.fallbackModel;
         rawResp = await callModelWithRetries({
           ai,
-          model: env.GEMINI_FALLBACK_MODEL,
+          model: live.fallbackModel,
           systemInstruction: params.systemInstruction,
           userPrompt: params.userPrompt,
           schema: params.schema,

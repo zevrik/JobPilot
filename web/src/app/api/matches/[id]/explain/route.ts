@@ -125,7 +125,7 @@ export async function POST(
     await query(
       "UPDATE matches SET explanation = $1::jsonb, updated_at = now() WHERE id = $2::bigint AND user_id = $3::uuid;",
       [JSON.stringify(explanationData), matchId, user.id],
-      z.object({}).passthrough(),
+      z.looseObject({}),
     );
 
     return NextResponse.json({

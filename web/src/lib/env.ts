@@ -13,8 +13,8 @@ const ServerEnvSchema = z.object({
   FIREBASE_AUTH_EMULATOR_HOST: z.string().optional(),
   NEXT_PUBLIC_FIREBASE_PROJECT_ID: z.string().min(1),
   GEMINI_API_KEY: z.string().optional(),
-  GEMINI_MODEL: z.string().min(1).default("gemini-3.5-flash-lite"),
-  GEMINI_FALLBACK_MODEL: z.string().min(1).default("gemini-3.5-flash"),
+  GEMINI_MODEL: z.string().min(1).optional(),
+  GEMINI_FALLBACK_MODEL: z.string().min(1).optional(),
   LLM_MODE: z.enum(["mock", "live"]).default("mock"),
   LLM_DAILY_BUDGET: z.coerce.number().int().min(0).default(150),
   LLM_USER_DAILY_LIMIT: z.coerce.number().int().min(0).default(20),
@@ -54,6 +54,9 @@ export function getServerEnv(): ServerEnv {
     throw new Error(
       "Either FIREBASE_SERVICE_ACCOUNT_BASE64 or FIREBASE_AUTH_EMULATOR_HOST must be set.",
     );
+  }
+  if (parsed.LLM_MODE === "live" && (!parsed.GEMINI_API_KEY || !parsed.GEMINI_MODEL)) {
+    throw new Error("GEMINI_API_KEY and GEMINI_MODEL must be set when LLM_MODE=live.");
   }
   return parsed;
 }

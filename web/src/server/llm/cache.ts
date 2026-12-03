@@ -39,6 +39,9 @@ export async function lookupCache<T>(
   }
   const parsed = schema.safeParse(row.response);
   if (!parsed.success) {
+    // A row that no longer matches the schema (e.g. after a schema change) is not a usable hit:
+    // purge it so the caller regenerates and re-stores a valid response.
+    await query("DELETE FROM llm_cache WHERE key = $1;", [key], z.looseObject({}));
     return null;
   }
   return {
@@ -70,6 +73,6 @@ export async function storeCache(params: {
       params.promptVersion,
       JSON.stringify(params.response),
     ],
-    z.object({}).passthrough(),
+    z.looseObject({}),
   );
 }

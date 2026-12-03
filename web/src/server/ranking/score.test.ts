@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { ParsedPreferences } from "@/server/llm/schemas";
 import {
+  countIndustryMentions,
   evaluateHardFilters,
   rankJob,
   type RankableJob,
@@ -32,7 +33,7 @@ function makeJob(overrides: Partial<RankableJob> = {}): RankableJob {
     seniority: "senior",
     salaryMin: 150000,
     salaryMax: 180000,
-    descriptionText: "Build distributed Python and PostgreSQL services.",
+    descriptionIndustryMentions: {},
     skills: ["Python", "PostgreSQL", "Docker"],
     postedAt: now,
     firstSeenAt: now,
@@ -97,7 +98,7 @@ describe("hard filters", () => {
 
     expect(
       evaluateHardFilters(
-        makeJob({ descriptionText: "Online gambling platform backend" }),
+        makeJob({ companyName: "Lucky Gambling Co" }),
         BASE_PREFS,
       ).filterReason,
     ).toContain("Excluded industry");
@@ -136,5 +137,208 @@ describe("hard filters", () => {
         hideStale: true,
       }).filterReason,
     ).toContain("stale");
+  });
+});
+
+const NOW = new Date("2026-12-03T00:00:00Z");
+
+const OPEN_PREFS: ParsedPreferences = {
+  roles: [],
+  seniority: [],
+  work_mode: "any",
+  locations: [],
+  must_have_skills: [],
+  nice_to_have_skills: [],
+  excluded_industries: [],
+  excluded_companies: [],
+  min_salary: null,
+  employment_types: [],
+};
+
+describe("role match (20 pts)", () => {
+  it("scores the best role by share of role tokens found in the title", () => {
+    const prefs = { ...BASE_PREFS, roles: ["Data Engineer", "Backend Engineer"] };
+    expect(rankJob(makeJob(), prefs, [], {}, NOW).scoreBreakdown.role_match).toBe(20);
+
+    const partial = rankJob(makeJob({ title: "Platform Engineer" }), prefs, [], {}, NOW);
+    expect(partial.scoreBreakdown.role_match).toBe(10);
+
+    const none = rankJob(makeJob({ title: "Sales Manager" }), prefs, [], {}, NOW);
+    expect(none.scoreBreakdown.role_match).toBe(0);
+  });
+
+  it("awards 0 when no roles are given", () => {
+    expect(rankJob(makeJob(), OPEN_PREFS, [], {}, NOW).scoreBreakdown.role_match).toBe(0);
+  });
+});
+
+describe("skill overlap (40 pts)", () => {
+  it("counts profile skills at nice-to-have weight and returns 0 with no target skills", () => {
+    const fromProfile = rankJob(makeJob({ skills: ["Go"] }), OPEN_PREFS, ["Go", "Rust"], {}, NOW);
+    expect(fromProfile.scoreBreakdown.skill_overlap).toBe(20);
+
+    expect(rankJob(makeJob(), OPEN_PREFS, [], {}, NOW).scoreBreakdown.skill_overlap).toBe(0);
+  });
+
+  it("matches skills case-insensitively", () => {
+    const prefs = { ...OPEN_PREFS, must_have_skills: ["postgresql"] };
+    const job = makeJob({ skills: ["PostgreSQL"] });
+    expect(rankJob(job, prefs, [], {}, NOW).scoreBreakdown.skill_overlap).toBe(40);
+  });
+});
+
+describe("work mode + location (15 pts)", () => {
+  it("splits 8 pts work mode and 7 pts location", () => {
+    const remoteNoLoc = { ...OPEN_PREFS, work_mode: "remote" as const };
+    expect(
+      rankJob(makeJob(), remoteNoLoc, [], {}, NOW).scoreBreakdown.work_mode_location,
+    ).toBe(15);
+
+    const hybridPrefs = { ...OPEN_PREFS, work_mode: "hybrid" as const };
+    const hybridJob = makeJob({ isRemote: false, location: "Berlin (Hybrid)" });
+    expect(
+      rankJob(hybridJob, hybridPrefs, [], {}, NOW).scoreBreakdown.work_mode_location,
+    ).toBe(15);
+    expect(
+      rankJob(makeJob(), hybridPrefs, [], {}, NOW).scoreBreakdown.work_mode_location,
+    ).toBe(12);
+
+    const onsitePrefs = { ...OPEN_PREFS, work_mode: "onsite" as const };
+    const officeJob = makeJob({ isRemote: false, location: "Austin, TX" });
+    expect(
+      rankJob(officeJob, onsitePrefs, [], {}, NOW).scoreBreakdown.work_mode_location,
+    ).toBe(15);
+  });
+
+  it("gives 7 for a location match, 4 for a remote job elsewhere, 0 for a miss", () => {
+    const prefs = { ...OPEN_PREFS, locations: ["London"] };
+    const london = makeJob({ isRemote: false, location: "London, UK" });
+    const remote = makeJob({ isRemote: true, location: "Remote, US" });
+    const paris = makeJob({ isRemote: false, location: "Paris, FR" });
+    expect(rankJob(london, prefs, [], {}, NOW).scoreBreakdown.work_mode_location).toBe(15);
+    expect(rankJob(remote, prefs, [], {}, NOW).scoreBreakdown.work_mode_location).toBe(12);
+    expect(rankJob(paris, prefs, [], {}, NOW).scoreBreakdown.work_mode_location).toBe(8);
+  });
+});
+
+describe("freshness and quality edges", () => {
+  it("falls back to first_seen_at when posted_at is missing and never goes negative", () => {
+    const seen15DaysAgo = new Date(NOW.getTime() - 15 * 86_400_000);
+    const job = makeJob({ postedAt: null, firstSeenAt: seen15DaysAgo });
+    expect(rankJob(job, BASE_PREFS, [], {}, NOW).scoreBreakdown.freshness).toBe(7.5);
+
+    const future = makeJob({ postedAt: new Date(NOW.getTime() + 86_400_000) });
+    expect(rankJob(future, BASE_PREFS, [], {}, NOW).scoreBreakdown.freshness).toBe(10);
+  });
+
+  it("clamps out-of-range quality scores to 0..15", () => {
+    expect(rankJob(makeJob({ qualityScore: 150 }), BASE_PREFS, [], {}, NOW).scoreBreakdown.quality).toBe(15);
+    expect(rankJob(makeJob({ qualityScore: -20 }), BASE_PREFS, [], {}, NOW).scoreBreakdown.quality).toBe(0);
+  });
+
+  it("still scores filtered-out jobs so the Filtered-out page can rank them", () => {
+    const result = rankJob(makeJob({ companyName: "BadCorp" }), BASE_PREFS, [], {}, NOW);
+    expect(result.filteredOut).toBe(true);
+    expect(result.score).toBeGreaterThan(0);
+  });
+});
+
+describe("hard filters, one rule at a time", () => {
+  it("passes a job that violates no rule", () => {
+    expect(evaluateHardFilters(makeJob(), BASE_PREFS)).toEqual({
+      filteredOut: false,
+      filterReason: null,
+    });
+  });
+
+  it("filters stale or repost flags only when the user chose to hide them", () => {
+    const flagged = makeJob({ flags: ["stale", "repost"] });
+    expect(evaluateHardFilters(flagged, BASE_PREFS).filteredOut).toBe(false);
+    expect(evaluateHardFilters(flagged, BASE_PREFS, { hideStale: true }).filterReason).toBe(
+      "Flagged as stale",
+    );
+    expect(evaluateHardFilters(flagged, BASE_PREFS, { hideRepost: true }).filterReason).toBe(
+      "Flagged as repost",
+    );
+  });
+
+  it("filters every non-active status", () => {
+    for (const status of ["duplicate", "stale", "closed"]) {
+      expect(evaluateHardFilters(makeJob({ status }), BASE_PREFS).filterReason).toBe(
+        `Job is ${status}`,
+      );
+    }
+  });
+
+  it("treats excluded industry as whole words; a single passing description mention is not enough", () => {
+    const prefs = { ...OPEN_PREFS, excluded_industries: ["finance"] };
+    const desc = (text: string) => ({ descriptionIndustryMentions: countIndustryMentions(text, ["finance"]) });
+    const passing = makeJob(desc("You will partner with our finance team on budgets."));
+    expect(evaluateHardFilters(passing, prefs).filteredOut).toBe(false);
+
+    const substring = makeJob({ companyName: "Refinanceable Inc" });
+    expect(evaluateHardFilters(substring, prefs).filteredOut).toBe(false);
+
+    const inTitle = makeJob({ title: "Backend Engineer, Finance Platform" });
+    expect(evaluateHardFilters(inTitle, prefs).filterReason).toBe("Excluded industry: finance");
+
+    const repeated = makeJob(desc("We build finance software. Our finance customers are banks."));
+    expect(evaluateHardFilters(repeated, prefs).filterReason).toBe("Excluded industry: finance");
+  });
+
+  it("onsite preference rejects remote jobs unless the location mentions onsite or hybrid", () => {
+    const prefs = { ...OPEN_PREFS, work_mode: "onsite" as const };
+    expect(evaluateHardFilters(makeJob({ location: "Remote" }), prefs).filterReason).toBe(
+      "Work-mode mismatch: requires onsite",
+    );
+    expect(
+      evaluateHardFilters(makeJob({ location: "Remote or Hybrid - NYC" }), prefs).filteredOut,
+    ).toBe(false);
+    expect(evaluateHardFilters(makeJob({ isRemote: false }), prefs).filteredOut).toBe(false);
+  });
+
+  it("skips seniority, salary, and employment-type rules when the job does not state them", () => {
+    const unknowns = makeJob({
+      seniority: null,
+      salaryMin: null,
+      salaryMax: null,
+      employmentType: null,
+    });
+    expect(evaluateHardFilters(unknowns, BASE_PREFS).filteredOut).toBe(false);
+  });
+
+  it("uses salary_min when salary_max is missing, and passes when either bound meets the minimum", () => {
+    expect(
+      evaluateHardFilters(makeJob({ salaryMin: 90000, salaryMax: null }), BASE_PREFS).filterReason,
+    ).toBe("Below minimum salary (90000 < 140000)");
+    expect(
+      evaluateHardFilters(makeJob({ salaryMin: 120000, salaryMax: 145000 }), BASE_PREFS).filteredOut,
+    ).toBe(false);
+  });
+
+  it("matches employment type loosely (full-time vs Full-Time)", () => {
+    expect(
+      evaluateHardFilters(makeJob({ employmentType: "Full-Time" }), BASE_PREFS).filteredOut,
+    ).toBe(false);
+  });
+});
+
+describe("countIndustryMentions", () => {
+  it("counts adjacent, case-insensitive, whitespace-normalized whole-word mentions only", () => {
+    expect(
+      countIndustryMentions("Finance finance\n\nFINANCE. refinance financed", [
+        "Finance",
+        "real  estate",
+        "",
+      ]),
+    ).toEqual({ finance: 3, "real estate": 0 });
+    expect(countIndustryMentions("Real\testate and real estate", ["real estate"])).toEqual({
+      "real estate": 2,
+    });
+  });
+
+  it("escapes regex characters in terms", () => {
+    expect(countIndustryMentions("c++ and c++ shops", ["C++"])).toEqual({ "c++": 2 });
+    expect(countIndustryMentions("cxx", ["c.x"])).toEqual({ "c.x": 0 });
   });
 });

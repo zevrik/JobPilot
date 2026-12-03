@@ -10,7 +10,8 @@ export interface RankableJob {
   seniority: string | null;
   salaryMin: number | null;
   salaryMax: number | null;
-  descriptionText: string;
+  /** Whole-word mention counts in the description, keyed by normalized excluded-industry term. */
+  descriptionIndustryMentions: Record<string, number>;
   skills: string[];
   postedAt: Date | null;
   firstSeenAt: Date;
@@ -58,6 +59,59 @@ function tokenize(value: string): Set<string> {
   return new Set(parts);
 }
 
+/** Minimum whole-word mentions in the description before an industry term counts as the job's industry. */
+const INDUSTRY_DESCRIPTION_MIN_MENTIONS = 2;
+
+/**
+ * Whitespace accepted between words of a multi-word term, written as literal characters because
+ * the production database's regex engine reads a backslash-s escape as the letter "s".
+ */
+const TERM_GAP = "[ \t\n\r\f\v ]+";
+
+/** Normalize an excluded-industry term: lower-case, collapsed spaces, no backslash, `]` or `^`. */
+export function normalizeIndustryTerm(term: string): string {
+  return normalizeText(term.replace(/[\\\]^]/g, " "));
+}
+
+/**
+ * Whole-word pattern source for a normalized term, shared verbatim by the TS ranker and the SQL
+ * count in the refresh route. It uses no backslash escapes (special characters go in brackets),
+ * and its trailing boundary is a lookahead so adjacent mentions ("finance finance") each count.
+ */
+export function industryTermPatternSource(normalizedTerm: string): string {
+  const words = normalizedTerm
+    .split(" ")
+    .filter(Boolean)
+    .map((word) => word.replace(/[^a-z0-9]/g, (ch) => `[${ch}]`));
+  return `(^|[^a-z0-9])${words.join(TERM_GAP)}(?=$|[^a-z0-9])`;
+}
+
+/** Count whole-word mentions of each term in a text (TS twin of the SQL count in the refresh route). */
+export function countIndustryMentions(text: string, terms: string[]): Record<string, number> {
+  const haystack = text.toLowerCase();
+  const counts: Record<string, number> = {};
+  for (const raw of terms) {
+    const term = normalizeIndustryTerm(raw);
+    if (term) {
+      counts[term] = haystack.match(new RegExp(industryTermPatternSource(term), "g"))?.length ?? 0;
+    }
+  }
+  return counts;
+}
+
+/**
+ * Jobs carry no industry field, so infer it: a whole-word hit in the company name or title counts,
+ * but the description must repeat the term, so one passing mention ("our finance team") does not
+ * exclude an otherwise unrelated job.
+ */
+function mentionsIndustry(job: RankableJob, industry: string): boolean {
+  const term = normalizeIndustryTerm(industry);
+  if (!term) return false;
+  const pattern = new RegExp(industryTermPatternSource(term));
+  if (pattern.test(`${job.companyName} ${job.title}`.toLowerCase())) return true;
+  return (job.descriptionIndustryMentions[term] ?? 0) >= INDUSTRY_DESCRIPTION_MIN_MENTIONS;
+}
+
 /** Evaluate hard exclusion rules and return a human-readable filter reason if rejected. */
 export function evaluateHardFilters(
   job: RankableJob,
@@ -96,10 +150,8 @@ export function evaluateHardFilters(
     }
   }
 
-  const haystack = normalizeText(`${job.companyName} ${job.title} ${job.descriptionText}`);
   for (const industry of preferences.excluded_industries) {
-    const indLower = normalizeText(industry);
-    if (indLower && haystack.includes(indLower)) {
+    if (mentionsIndustry(job, industry)) {
       return {
         filteredOut: true,
         filterReason: `Excluded industry: ${industry}`,

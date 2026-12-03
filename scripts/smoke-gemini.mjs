@@ -145,10 +145,10 @@ async function main() {
     throw new Error("Run with LLM_MODE=live to execute live Gemini smoke test.");
   }
   const apiKey = process.env.GEMINI_API_KEY;
-  const model = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
+  const model = process.env.GEMINI_MODEL;
   const databaseUrl = process.env.DATABASE_URL;
-  if (!apiKey || !databaseUrl) {
-    throw new Error("GEMINI_API_KEY and DATABASE_URL must be set in web/.env.local.");
+  if (!apiKey || !model || !databaseUrl) {
+    throw new Error("GEMINI_API_KEY, GEMINI_MODEL and DATABASE_URL must be set in web/.env.local.");
   }
 
   const ai = new GoogleGenAI({ apiKey });

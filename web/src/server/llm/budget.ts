@@ -122,6 +122,6 @@ export async function recordLlmEvent(params: {
       params.tokensIn,
       params.tokensOut,
     ],
-    z.object({}).passthrough(),
+    z.looseObject({}),
   );
 }

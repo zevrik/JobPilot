@@ -332,4 +332,42 @@ describe("LLM cache key stability and generateJson behavior", () => {
     await expect(parsePrefs("no model configured")).rejects.toThrow("GEMINI_MODEL");
     expect(mockGenerateContent).not.toHaveBeenCalled();
   });
+
+  it("accepts JSON wrapped in a markdown code fence without a repair call", async () => {
+    process.env.LLM_MODE = "live";
+    mockGenerateContent.mockResolvedValueOnce({ text: "```json\n" + JSON.stringify(VALID_PREFS) + "\n```" });
+    const result = await parsePrefs("fenced json");
+    expect(result.data.roles).toEqual(["Backend Engineer"]);
+    expect(mockGenerateContent).toHaveBeenCalledTimes(1);
+  });
+
+  it("treats an empty model response as invalid and repairs it once", async () => {
+    process.env.LLM_MODE = "live";
+    mockGenerateContent.mockResolvedValueOnce({ text: "   " }).mockResolvedValueOnce(okResponse(VALID_PREFS));
+    const result = await parsePrefs("empty then ok");
+    expect(result.data.work_mode).toBe("remote");
+    expect(mockGenerateContent).toHaveBeenCalledTimes(2);
+  });
+
+  it("detects a retryable 5xx from the error message when no status field is present", async () => {
+    process.env.LLM_MODE = "live";
+    mockGenerateContent
+      .mockRejectedValueOnce(new Error("upstream returned 503 Service Unavailable"))
+      .mockResolvedValueOnce(okResponse(VALID_PREFS));
+    await expect(parsePrefs("message-only 503")).resolves.toMatchObject({ cacheHit: false });
+    expect(mockGenerateContent).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not fall back on 429 when no fallback model is configured", async () => {
+    process.env.LLM_MODE = "live";
+    delete process.env.GEMINI_FALLBACK_MODEL;
+    mockGenerateContent.mockRejectedValueOnce(httpError(429, "429 RESOURCE_EXHAUSTED"));
+    await expect(parsePrefs("429 without fallback")).rejects.toThrow("429");
+    expect(mockGenerateContent).toHaveBeenCalledTimes(1);
+    expect(events.at(-1)?.status).toBe("error");
+  });
+
+  it("canonicalizes nested arrays and drops undefined properties", () => {
+    expect(canonicalizeJson({ b: [3, { y: 1, x: 2 }], a: undefined, c: null })).toBe('{"b":[3,{"x":2,"y":1}],"c":null}');
+  });
 });

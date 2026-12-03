@@ -12,6 +12,14 @@
 
 # testing
 /coverage
+/playwright-report/
+/test-results/
+/blob-report/
+firebase-debug.log
+e2e/firebase-debug.log
+
+# next.js e2e build output
+/.next-e2e/
 
 # next.js
 /.next/

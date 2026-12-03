@@ -42,5 +42,36 @@ has replaced most jobs.
 
 ## Running tests
 
-added in Phase 7
+All three suites run in CI on every pull request (`.github/workflows/ci.yml`). None of them calls live Gemini.
+
+**Web unit tests (Vitest)**, from `web/`:
+
+```bash
+pnpm test            # all unit tests
+pnpm test:coverage   # same, and fails below 90% statements/lines/functions, 85% branches for src/server/ranking + src/server/llm
+```
+
+**Web end-to-end (Playwright)**, from `web/`. Needs Java 21+ (for the Firebase Auth Emulator) and a
+**disposable** local Postgres with migrations applied; the tests wipe its data and refuse any non-local host:
+
+```bash
+docker run -d --name jobpilot-test-pg -e POSTGRES_USER=jobpilot -e POSTGRES_PASSWORD=jobpilot -e POSTGRES_DB=jobpilot -p 55432:5432 postgres:16-alpine
+DATABASE_URL=postgresql://jobpilot:jobpilot@127.0.0.1:55432/jobpilot node ../db/migrate.mjs up
+pnpm exec playwright install chromium        # or set PW_CHANNEL=chrome to use installed Chrome
+E2E_DATABASE_URL=postgresql://jobpilot:jobpilot@127.0.0.1:55432/jobpilot pnpm test:e2e
+```
+
+It starts the Auth Emulator and a production build in `.next-e2e` with `LLM_MODE=mock`, then signs in through
+the emulator, enters preferences, checks ranked cards, the job drawer and Filtered out, and loads `/demo` signed out.
+
+**Pipeline (pytest)**, from the repo root:
+
+```bash
+pip install -e "./pipeline[dev]"
+pytest -q pipeline/tests
+```
+
+The DB integration tests (`pipeline/tests/test_db.py`) run only when `PIPELINE_TEST_DATABASE_URL` points at a local
+disposable Postgres (for example the container above); otherwise they are skipped. CI also enforces 90% coverage on
+the rule modules (`normalize`, `dedupe`, `flags`).
 

@@ -36,27 +36,12 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
 
-      - name: Check if web app exists
-        id: check_web
-        run: |
-          if [ -f web/package.json ]; then
-            echo "exists=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "exists=false" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Skip until Phase 4
-        if: steps.check_web.outputs.exists != 'true'
-        run: echo "skipped until Phase 4"
-
       - name: Setup pnpm
-        if: steps.check_web.outputs.exists == 'true'
         uses: pnpm/action-setup@v6
         with:
           version: 10
 
       - name: Setup Node.js
-        if: steps.check_web.outputs.exists == 'true'
         uses: actions/setup-node@v7
         with:
           node-version: "22"
@@ -64,24 +49,89 @@ jobs:
           cache-dependency-path: web/pnpm-lock.yaml
 
       - name: Install dependencies
-        if: steps.check_web.outputs.exists == 'true'
         run: pnpm --dir web install --frozen-lockfile
 
       - name: Lint
-        if: steps.check_web.outputs.exists == 'true'
         run: pnpm --dir web lint
 
       - name: Typecheck
-        if: steps.check_web.outputs.exists == 'true'
         run: pnpm --dir web typecheck
 
-      - name: Unit tests
-        if: steps.check_web.outputs.exists == 'true'
-        run: pnpm --dir web test
+      - name: Unit tests with coverage thresholds (ranking + llm)
+        run: pnpm --dir web test:coverage
 
       - name: Build
-        if: steps.check_web.outputs.exists == 'true'
         run: pnpm --dir web build
+
+  e2e:
+    name: e2e
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: jobpilot
+          POSTGRES_PASSWORD: jobpilot
+          POSTGRES_DB: jobpilot
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U jobpilot -d jobpilot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+    env:
+      # Disposable CI database; the E2E config refuses any non-local host.
+      E2E_DATABASE_URL: postgresql://jobpilot:jobpilot@localhost:5432/jobpilot
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: 10
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: pnpm
+          cache-dependency-path: |
+            web/pnpm-lock.yaml
+            db/pnpm-lock.yaml
+
+      - name: Setup Java (Firebase Auth Emulator)
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Apply migrations
+        env:
+          DATABASE_URL: ${{ env.E2E_DATABASE_URL }}
+        run: |
+          pnpm --dir db install --frozen-lockfile
+          node db/migrate.mjs up
+
+      - name: Install web dependencies
+        run: pnpm --dir web install --frozen-lockfile
+
+      - name: Install Playwright Chromium
+        run: pnpm --dir web exec playwright install --with-deps chromium
+
+      - name: Run Playwright (Auth Emulator, LLM_MODE=mock)
+        run: pnpm --dir web test:e2e
+
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: |
+            web/playwright-report
+            web/test-results
+          retention-days: 7
 
   pipeline:
     name: pipeline
@@ -102,6 +152,8 @@ jobs:
           --health-retries=5
     env:
       DATABASE_URL: postgresql://jobpilot:jobpilot@localhost:5432/jobpilot
+      # Enables the DB integration tests (tests/test_db.py); they refuse non-local hosts.
+      PIPELINE_TEST_DATABASE_URL: postgresql://jobpilot:jobpilot@localhost:5432/jobpilot
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -139,8 +191,11 @@ jobs:
           ruff check pipeline/pipeline pipeline/tests
           ruff format --check pipeline/pipeline pipeline/tests
 
-      - name: Run pytest
-        run: pytest -q --cov=pipeline pipeline/tests
+      - name: Run pytest (coverage gate on rule modules)
+        run: >-
+          pytest -q pipeline/tests
+          --cov=pipeline.normalize --cov=pipeline.dedupe --cov=pipeline.flags
+          --cov-report=term-missing --cov-fail-under=90
 
   docker:
     name: docker

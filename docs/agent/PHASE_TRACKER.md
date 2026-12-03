@@ -1,6 +1,6 @@
 # PHASE_TRACKER.md (agents update this file; humans approve)
 
-Current phase: **5**   |   Last updated: 2026-12-03
+Current phase: **6**   |   Last updated: 2026-12-03
 
 | # | Phase | Status | Human approved | Evidence (PR / run link) |
 |---|---|---|---|---|
@@ -9,8 +9,8 @@ Current phase: **5**   |   Last updated: 2026-12-03
 | 2 | Python data pipeline | [x] done (agent) | [x] | commit 7ae36af on main; runs id=1,2 ok |
 | 3 | Docker + CI/CD | [x] done (agent) | [x] | commits 83c733a, 009e887 on main; docker + actionlint ok |
 | 4 | Web foundation + Firebase Auth | [x] done (agent) | [x] | commits c931e75, 4f24aab on main |
-| 5 | Gemini layer (parse, cache, rank, explain) | [x] done (agent) | [ ] | commits 22cae4a, a685a06 + final fixes (uncommitted); vitest 39/39; migration 0004 applied; budget race 10 parallel -> 3 ok / 7 blocked (real DB); live: smoke 1 call + HIT, routes parse/extract/explain, refresh top-3 parallel then 3 HITs |
-| 6 | SaaS-level frontend | [ ] | [ ] | |
+| 5 | Gemini layer (parse, cache, rank, explain) | [x] done (agent) | [x] | commits 22cae4a, a685a06, 001211e on main; CI green (confirmed by human); vitest 39/39; migration 0004 applied; budget race 10 parallel -> 3 ok / 7 blocked (real DB); live: smoke 1 call + HIT, routes parse/extract/explain, refresh top-3 parallel then 3 HITs |
+| 6 | SaaS-level frontend | [~] in progress | [ ] | |
 | 7 | Testing (pytest, Vitest, Playwright) | [ ] | [ ] | |
 | 8 | Deploy + monitoring | [ ] | [ ] | |
 | 9 | Final proof (docs, metrics, resume) | [ ] | [ ] | |
@@ -18,9 +18,8 @@ Current phase: **5**   |   Last updated: 2026-12-03
 Status values: `[ ] not started` -> `[~] in progress` -> `[x] done (agent)` -> human sets approved.
 
 ## Open human actions
-1. Review and commit the final Phase 5 changes (`git status`, `git diff`), then push and confirm the four CI checks are green (CI applies migration `0004` to its Postgres service).
-2. Optional cleanup: Firebase Auth test user `jobpilot-phase5-verify` and its `users`/`matches`/`preferences`/`user_profiles` rows were created during verification.
-3. Reply `PHASE 5 APPROVED` when ready to start Phase 6.
+1. Optional cleanup: Firebase Auth test user `jobpilot-phase5-verify` and its `users`/`matches`/`preferences`/`user_profiles` rows (created during Phase 5 verification).
+2. Decide on Dependabot bump `b2a0234` (pipeline image `python:3.12-slim` -> `python:3.15-slim`); AGENTS.md fixes the stack at Python 3.12 and CI tests 3.12.
 
 ## Decisions log (ADR-lite)
 | Date | Decision | Reason |

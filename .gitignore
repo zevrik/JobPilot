@@ -95,3 +95,7 @@ docs/PHASES.md
 !.env.example
 *.pem
 service-account*.json
+
+# Keep web/src/lib un-ignored despite Python lib/ pattern above
+!web/src/lib/
+!web/src/lib/**

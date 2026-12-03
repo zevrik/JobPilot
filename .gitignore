@@ -84,3 +84,6 @@ pnpm-debug.log*
 
 # Sentry release CLI artifacts
 .sentry-clirc
+
+# Phases to work
+JobPilot_Build_Phases.pdf

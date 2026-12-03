@@ -1,11 +1,11 @@
 # PHASE_TRACKER.md (agents update this file; humans approve)
 
-Current phase: **0**   |   Last updated: 2026-12-03
+Current phase: **1**   |   Last updated: 2026-12-03
 
 | # | Phase | Status | Human approved | Evidence (PR / run link) |
 |---|---|---|---|---|
-| 0 | Repo & engineering setup | [x] done (agent) | [ ] | local checks pass; awaiting PR/CI |
-| 1 | Database (Neon + migrations) | [ ] | [ ] | |
+| 0 | Repo & engineering setup | [x] done (agent) | [x] | commit 2744686 on main |
+| 1 | Database (Neon + migrations) | [~] in progress | [ ] | |
 | 2 | Python data pipeline | [ ] | [ ] | |
 | 3 | Docker + CI/CD | [ ] | [ ] | |
 | 4 | Web foundation + Firebase Auth | [ ] | [ ] | |
@@ -18,9 +18,8 @@ Current phase: **0**   |   Last updated: 2026-12-03
 Status values: `[ ] not started` -> `[~] in progress` -> `[x] done (agent)` -> human sets approved.
 
 ## Open human actions
-1. Switch to `phase-0-setup` (`git switch -c phase-0-setup`), review diff, commit, push, and open PR to `main`.
-2. Confirm all 4 CI jobs (`secrets-scan`, `web`, `pipeline`, `docker`) are green on the PR, then squash-merge and enable GitHub branch protection on `main` requiring PR + those 4 status checks (`SETUP_GIT.md` step 5).
-3. Reply `PHASE 0 APPROVED` once merged (`git switch main && git pull`).
+1. Switch to Phase 1 branch: `git switch -c phase-1-database`.
+2. Create a Neon project (Postgres) and add `DATABASE_URL` (pooled) and `DATABASE_URL_DIRECT` (direct/unpooled) to `pipeline/.env` (never paste values in chat), then reply `KEY SET DATABASE_URL DATABASE_URL_DIRECT`.
 
 ## Decisions log (ADR-lite)
 | Date | Decision | Reason |

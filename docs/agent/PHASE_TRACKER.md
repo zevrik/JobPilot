@@ -1,6 +1,6 @@
 # PHASE_TRACKER.md (agents update this file; humans approve)
 
-Current phase: **6**   |   Last updated: 2026-12-04
+Current phase: **7**   |   Last updated: 2026-12-04
 
 | # | Phase | Status | Human approved | Evidence (PR / run link) |
 |---|---|---|---|---|
@@ -10,7 +10,7 @@ Current phase: **6**   |   Last updated: 2026-12-04
 | 3 | Docker + CI/CD | [x] done (agent) | [x] | commits 83c733a, 009e887 on main; docker + actionlint ok |
 | 4 | Web foundation + Firebase Auth | [x] done (agent) | [x] | commits c931e75, 4f24aab on main |
 | 5 | Gemini layer (parse, cache, rank, explain) | [x] done (agent) | [x] | commits 22cae4a, a685a06, 001211e on main; CI green (confirmed by human); vitest 39/39; migration 0004 applied; budget race 10 parallel -> 3 ok / 7 blocked (real DB); live: smoke 1 call + HIT, routes parse/extract/explain, refresh top-3 parallel then 3 HITs |
-| 6 | SaaS-level frontend | [x] done (agent) | [ ] | uncommitted (awaiting human commit); prod build: 36/36 page checks (9 pages x 360/768/1280 light + 1280 dark) with 0 console errors, 0 axe WCAG 2.1 AA violations, 0 overflow; flows pass (drawer, Ctrl+K, Show anyway, Saved board, chart tooltip/table); new user prefs -> ranked cards 21.6s (first run, live Gemini); /demo 5 loads: llm_events 73 -> 73; Lighthouse local mobile 94/100/100/100, desktop 100/100/100/100 (docs/lighthouse.md) |
+| 6 | SaaS-level frontend | [x] done (agent) | [x] | commit 4da342e on main; prod build: 36/36 page checks (9 pages x 360/768/1280 light + 1280 dark) with 0 console errors, 0 axe WCAG 2.1 AA violations, 0 overflow; flows pass (drawer, Ctrl+K, Show anyway, Saved board, chart tooltip/table); new user prefs -> ranked cards 21.6s (first run, live Gemini); /demo 5 loads: llm_events 73 -> 73; Lighthouse local mobile 94/100/100/100, desktop 100/100/100/100 (docs/lighthouse.md) |
 | 7 | Testing (pytest, Vitest, Playwright) | [ ] | [ ] | |
 | 8 | Deploy + monitoring | [ ] | [ ] | |
 | 9 | Final proof (docs, metrics, resume) | [ ] | [ ] | |

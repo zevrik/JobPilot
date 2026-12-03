@@ -1,0 +1,77 @@
+name: Pipeline Nightly
+
+on:
+  schedule:
+    - cron: "30 20 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: read
+
+concurrency:
+  group: pipeline-nightly
+  cancel-in-progress: false
+
+jobs:
+  ingest:
+    name: ingest-jobs
+    runs-on: ubuntu-latest
+    steps:
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Pull pipeline image
+        run: docker pull ghcr.io/zevrik/jobpilot-pipeline:latest
+
+      - name: Run pipeline against Neon PostgreSQL
+        id: run_pipeline
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            echo "DATABASE_URL secret is not set" >&2
+            exit 1
+          fi
+          docker run --rm \
+            -e DATABASE_URL \
+            ghcr.io/zevrik/jobpilot-pipeline:latest \
+            --sources greenhouse,lever \
+            --trigger schedule
+
+      - name: Export latest pipeline_runs stats JSON
+        if: always()
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            echo "Skipping stats export: DATABASE_URL secret is not set" >&2
+            exit 0
+          fi
+          docker run --rm --entrypoint python \
+            -e DATABASE_URL \
+            ghcr.io/zevrik/jobpilot-pipeline:latest \
+            -c "import json, os, psycopg; \
+            conn = psycopg.connect(os.environ['DATABASE_URL']); \
+            row = conn.execute('SELECT id, status, trigger, started_at::text, finished_at::text, stats, error FROM pipeline_runs ORDER BY id DESC LIMIT 1').fetchone(); \
+            data = {'id': row[0], 'status': row[1], 'trigger': row[2], 'started_at': row[3], 'finished_at': row[4], 'stats': row[5], 'error': row[6]} if row else {}; \
+            print(json.dumps(data, indent=2))" > pipeline-stats.json
+
+          {
+            echo "### JobPilot Nightly Pipeline Run"
+            echo '```json'
+            cat pipeline-stats.json
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload pipeline stats artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pipeline-stats
+          path: pipeline-stats.json
+          if-no-files-found: warn

@@ -1,13 +1,13 @@
 # PHASE_TRACKER.md (agents update this file; humans approve)
 
-Current phase: **2**   |   Last updated: 2026-12-03
+Current phase: **3**   |   Last updated: 2026-12-03
 
 | # | Phase | Status | Human approved | Evidence (PR / run link) |
 |---|---|---|---|---|
 | 0 | Repo & engineering setup | [x] done (agent) | [x] | commit 2744686 on main |
 | 1 | Database (Neon + migrations) | [x] done (agent) | [x] | commits cb59329, 98cfa2d on main |
-| 2 | Python data pipeline | [x] done (agent) | [ ] | pipeline_runs id=1 (2364 new) & id=2 (0 new); ruff + pytest green |
-| 3 | Docker + CI/CD | [ ] | [ ] | |
+| 2 | Python data pipeline | [x] done (agent) | [x] | commit 7ae36af on main; runs id=1,2 ok |
+| 3 | Docker + CI/CD | [~] in progress | [ ] | |
 | 4 | Web foundation + Firebase Auth | [ ] | [ ] | |
 | 5 | Gemini layer (parse, cache, rank, explain) | [ ] | [ ] | |
 | 6 | SaaS-level frontend | [ ] | [ ] | |
@@ -18,9 +18,9 @@ Current phase: **2**   |   Last updated: 2026-12-03
 Status values: `[ ] not started` -> `[~] in progress` -> `[x] done (agent)` -> human sets approved.
 
 ## Open human actions
-1. Review `shared/skills.json` and the verified board list in `pipeline/companies.json` (38 Greenhouse + 20 Lever live-verified boards).
-2. Switch to a Phase 2 branch (`git switch -c phase-2-pipeline`), review `git status` / `git diff` (confirming `pipeline/.env` and `pipeline/.venv/` are ignored), commit, push, and open a PR to `main`.
-3. Merge the PR once CI passes, pull `main` (`git switch main && git pull`), and reply `PHASE 2 APPROVED`.
+1. Add GitHub repo secret `DATABASE_URL` (pooled Neon URL) under `Settings -> Secrets and variables -> Actions -> Repository secrets`.
+2. Start Docker Desktop locally so the pipeline Docker build and container run can be verified.
+3. Switch to Phase 3 branch (`git switch -c phase-3-docker-ci`).
 
 ## Decisions log (ADR-lite)
 | Date | Decision | Reason |

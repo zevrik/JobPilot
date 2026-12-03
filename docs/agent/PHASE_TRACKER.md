@@ -4,7 +4,7 @@ Current phase: **0**   |   Last updated: 2026-12-03
 
 | # | Phase | Status | Human approved | Evidence (PR / run link) |
 |---|---|---|---|---|
-| 0 | Repo & engineering setup | [ ] not started | [ ] | |
+| 0 | Repo & engineering setup | [x] done (agent) | [ ] | local checks pass; awaiting PR/CI |
 | 1 | Database (Neon + migrations) | [ ] | [ ] | |
 | 2 | Python data pipeline | [ ] | [ ] | |
 | 3 | Docker + CI/CD | [ ] | [ ] | |
@@ -18,8 +18,9 @@ Current phase: **0**   |   Last updated: 2026-12-03
 Status values: `[ ] not started` -> `[~] in progress` -> `[x] done (agent)` -> human sets approved.
 
 ## Open human actions
-1. Enable GitHub repo security & merge settings (`SETUP_GIT.md` step 5: Dependabot alerts, secret scanning, push protection, squash merge only, auto-delete head branches; add `main` PR/status-check branch protection after Phase 0 CI first runs).
-2. Create the Phase 0 branch (`git switch -c phase-0-setup`) before instructing the agent to start Phase 0.
+1. Switch to `phase-0-setup` (`git switch -c phase-0-setup`), review diff, commit, push, and open PR to `main`.
+2. Confirm all 4 CI jobs (`secrets-scan`, `web`, `pipeline`, `docker`) are green on the PR, then squash-merge and enable GitHub branch protection on `main` requiring PR + those 4 status checks (`SETUP_GIT.md` step 5).
+3. Reply `PHASE 0 APPROVED` once merged (`git switch main && git pull`).
 
 ## Decisions log (ADR-lite)
 | Date | Decision | Reason |

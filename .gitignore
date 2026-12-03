@@ -88,3 +88,10 @@ pnpm-debug.log*
 # Phases to work
 docs/JobPilot_Build_Phases.pdf
 docs/PHASES.md
+
+# Additional Phase 0 ignore patterns
+.next/
+.env.*
+!.env.example
+*.pem
+service-account*.json

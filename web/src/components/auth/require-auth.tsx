@@ -15,9 +15,10 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 /** Client-side UX route guard for authenticated pages under /app. */
 export function RequireAuth({ children }: { children: ReactNode }) {
-  const { user, loading, error, signInWithGoogle } = useAuth();
+  const { user, loading, error, signingOut, signInWithGoogle } = useAuth();
 
-  if (loading) {
+  // While signing out we are on our way to the home page: keep the placeholder instead of the sign-in card.
+  if (loading || signingOut) {
     return (
       <div className="flex min-h-screen items-center justify-center p-6">
         <div className="w-full max-w-md space-y-4">

@@ -6,6 +6,8 @@ import {
   signOut as firebaseSignOut,
   type User,
 } from "firebase/auth";
+import { useQueryClient } from "@tanstack/react-query";
+import { usePathname, useRouter } from "next/navigation";
 import {
   createContext,
   useCallback,
@@ -29,6 +31,8 @@ interface AuthContextValue {
   dbUser: DbUser | null;
   loading: boolean;
   error: string | null;
+  /** True from "Sign out" until the home page is shown, so guarded pages don't flash the sign-in card. */
+  signingOut: boolean;
   signInWithGoogle: () => Promise<void>;
   signOut: () => Promise<void>;
   getIdToken: () => Promise<string | null>;
@@ -58,6 +62,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [dbUser, setDbUser] = useState<DbUser | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [signingOut, setSigningOut] = useState(false);
+  const router = useRouter();
+  const pathname = usePathname();
+  const queryClient = useQueryClient();
+
+  // Sign-out is finished once the redirect has changed the page (React's "adjust state on change" pattern).
+  const [lastPathname, setLastPathname] = useState(pathname);
+  if (pathname !== lastPathname) {
+    setLastPathname(pathname);
+    if (signingOut) setSigningOut(false);
+  }
 
   useEffect(() => {
     const auth = getFirebaseAuth();
@@ -101,12 +116,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  /** Signs out, drops the previous user's cached data, and goes to the home page. */
   const signOut = useCallback(async () => {
     setError(null);
-    const auth = getFirebaseAuth();
-    await firebaseSignOut(auth);
+    setSigningOut(true);
+    try {
+      await firebaseSignOut(getFirebaseAuth());
+    } catch (err) {
+      setSigningOut(false);
+      setError(err instanceof Error ? err.message : "Sign-out failed");
+      return;
+    }
     setDbUser(null);
-  }, []);
+    queryClient.clear();
+    router.replace("/");
+  }, [queryClient, router]);
 
   const getIdToken = useCallback(async (): Promise<string | null> => {
     const currentUser = getFirebaseAuth().currentUser;
@@ -120,11 +144,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       dbUser,
       loading,
       error,
+      signingOut,
       signInWithGoogle,
       signOut,
       getIdToken,
     }),
-    [user, dbUser, loading, error, signInWithGoogle, signOut, getIdToken],
+    [user, dbUser, loading, error, signingOut, signInWithGoogle, signOut, getIdToken],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

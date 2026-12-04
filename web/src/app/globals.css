@@ -32,6 +32,9 @@
   --chart: #4f46e5;
   --chart-track: #e0e7ff;
   --chart-grid: #e2e8f0;
+  /* Scrollbars: indigo thumb on a transparent track (thumb >= 3:1 against the page). */
+  --scrollbar-thumb: #8189e0;
+  --scrollbar-thumb-hover: #4f46e5;
 }
 
 .dark {
@@ -61,6 +64,8 @@
   --chart: #818cf8;
   --chart-track: #272463;
   --chart-grid: #23263b;
+  --scrollbar-thumb: #5b55c8;
+  --scrollbar-thumb-hover: #818cf8;
 }
 
 @theme inline {
@@ -93,9 +98,47 @@
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
 }
 
-/* The top bar is sticky (3.5rem): keep focused or scrolled-to elements from hiding under it. */
+/* The public header is sticky (3.5rem): keep focused or scrolled-to elements from hiding under it. */
 html {
   scroll-padding-top: 4.5rem;
+}
+
+/*
+  Themed scrollbars. scrollbar-color is inherited, so this covers every scroller (page, content pane, sidebar,
+  drawer, palette). Chrome 121+ and Firefox use the standard properties; Safari uses the ::-webkit rules.
+*/
+:root {
+  scrollbar-color: var(--scrollbar-thumb) transparent;
+}
+
+.app-scroll {
+  scrollbar-width: thin;
+}
+
+/* Reserve the scrollbar's space so short and long pages line up the same. */
+#content-scroll {
+  scrollbar-gutter: stable;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--scrollbar-thumb);
+  border: 2px solid transparent;
+  border-radius: 9999px;
+  background-clip: padding-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--scrollbar-thumb-hover);
+  background-clip: padding-box;
 }
 
 body {

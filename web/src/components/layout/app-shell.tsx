@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 
 import { CommandPalette } from "@/components/layout/command-palette";
 import { Logo } from "@/components/layout/site-chrome";
@@ -47,6 +47,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   // A match picked in the command palette opens in a drawer on top of the current page.
   const [paletteMatchId, setPaletteMatchId] = useState<number | null>(null);
   const paletteMatch = useMatchDetail(paletteMatchId);
+  const paneRef = useRef<HTMLDivElement>(null);
+  usePaneKeyboardScroll(paneRef);
 
   const displayLabel =
     dbUser?.displayName || user?.displayName || dbUser?.email || user?.email || "Account";
@@ -76,13 +78,11 @@ export function AppShell({ children }: { children: ReactNode }) {
   );
 
   return (
-    <div className="min-h-screen bg-background text-foreground">
-      {/*
-        Desktop sidebar and the top bar are fixed to the window (not sticky): sticky boxes get re-rasterised at
-        sub-pixel offsets at the end of the page with fractional display scaling, which looks like a 1px jump.
-        The sidebar scrolls on its own only if it is taller than the screen.
-      */}
-      <aside className="hidden border-r border-border bg-card md:fixed md:inset-y-0 md:left-0 md:z-30 md:flex md:w-60 md:flex-col md:overflow-y-auto">
+    // The window never scrolls: the shell fills the viewport and only the content pane (below the top bar,
+    // beside the sidebar) has a scrollbar. The sidebar and top bar sit outside it, so they never move.
+    <div className="flex h-dvh overflow-hidden bg-background text-foreground">
+      {/* Desktop sidebar: scrolls on its own only if it is taller than the screen. */}
+      <aside className="app-scroll hidden w-60 shrink-0 border-r border-border bg-card md:flex md:flex-col md:overflow-y-auto">
         <div className="flex h-14 items-center border-b border-border px-4">
           <Logo />
         </div>
@@ -115,8 +115,8 @@ export function AppShell({ children }: { children: ReactNode }) {
       )}
 
       {/* Main area */}
-      <div className="flex min-h-screen min-w-0 flex-col pt-14 md:pl-60">
-        <header className="fixed inset-x-0 top-0 z-40 flex h-14 items-center justify-between border-b border-border bg-card px-4 sm:px-6 md:left-60">
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="z-40 flex h-14 shrink-0 items-center justify-between border-b border-border bg-card px-4 sm:px-6">
           <div className="flex items-center gap-2">
             <Button
               variant="ghost"
@@ -163,7 +163,18 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         </header>
 
-        <main id="main" className="mx-auto w-full max-w-6xl flex-1 p-4 sm:p-6">{children}</main>
+        {/*
+          relative: absolutely positioned descendants (e.g. sr-only inputs) must be contained here, or they
+          make the document itself taller and the window scrolls again.
+          scroll-padding matches main's padding, so navigation (which scrolls the page into view) lands at 0.
+        */}
+        <div
+          ref={paneRef}
+          id="content-scroll"
+          className="app-scroll relative min-h-0 flex-1 scroll-pt-4 overflow-y-auto sm:scroll-pt-6"
+        >
+          <main id="main" className="mx-auto w-full max-w-6xl p-4 sm:p-6">{children}</main>
+        </div>
       </div>
 
       <CommandPalette
@@ -180,4 +191,37 @@ export function AppShell({ children }: { children: ReactNode }) {
       />
     </div>
   );
+}
+
+const KEY_SCROLL_LINE = 40;
+
+/**
+ * With the window fixed, the browser only key-scrolls the content pane once something inside it has focus.
+ * When nothing is focused (fresh page load, or after clicking the sidebar background), route the usual scroll
+ * keys to the pane. Keys aimed at a control, a dialog or another scroller keep their native behaviour.
+ */
+function usePaneKeyboardScroll(paneRef: RefObject<HTMLDivElement | null>) {
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+      if (e.target !== document.body && e.target !== document.documentElement) return;
+      const pane = paneRef.current;
+      if (!pane) return;
+      const page = pane.clientHeight * 0.875;
+      let top: number | null = null;
+      if (e.key === "Home") top = 0;
+      else if (e.key === "End") top = pane.scrollHeight;
+      let by: number | null = null;
+      if (e.key === "PageDown" || (e.key === " " && !e.shiftKey)) by = page;
+      else if (e.key === "PageUp" || (e.key === " " && e.shiftKey)) by = -page;
+      else if (e.key === "ArrowDown") by = KEY_SCROLL_LINE;
+      else if (e.key === "ArrowUp") by = -KEY_SCROLL_LINE;
+      if (top === null && by === null) return;
+      e.preventDefault();
+      if (top !== null) pane.scrollTo({ top });
+      else pane.scrollBy({ top: by ?? 0 });
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [paneRef]);
 }

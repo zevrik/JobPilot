@@ -18,11 +18,20 @@ import {
   PARSE_PREFERENCES_SYSTEM,
 } from "@/server/llm/prompts/parse-preferences";
 import {
+  buildResumeTipsPrompt,
+  MAX_RESUME_EXCERPT_CHARS,
+  RESUME_TIPS_PROMPT_VERSION,
+  RESUME_TIPS_SYSTEM,
+  type ResumeTipsInput,
+} from "@/server/llm/prompts/resume-tips";
+import {
   ExplainMatchOutputSchema,
   ExtractSkillsOutputSchema,
   ParsedPreferencesSchema,
+  ResumeTipsOutputSchema,
   type ExplainMatchOutput,
   type ParsedPreferences,
+  type ResumeTipsOutput,
 } from "@/server/llm/schemas";
 import { normalizeExtractedSkills } from "@/server/llm/skills-taxonomy";
 
@@ -164,4 +173,64 @@ export async function explainMatch(params: {
       job: trimmedJob,
     }),
   });
+}
+
+/** Task D: 3-5 resume improvement tips for a target role, grounded in the rule-based analysis. */
+export async function resumeTips(
+  input: ResumeTipsInput,
+  userId: string | null,
+): Promise<GenerateJsonResult<ResumeTipsOutput>> {
+  const capped: ResumeTipsInput = {
+    ...input,
+    role: input.role.trim().slice(0, 80),
+    missingSkills: input.missingSkills.slice(0, 8),
+    presentSkills: input.presentSkills.slice(0, 15),
+    resumeExcerpt: input.resumeExcerpt.trim().slice(0, MAX_RESUME_EXCERPT_CHARS),
+  };
+  return generateJson({
+    task: "resumeTips",
+    promptVersion: RESUME_TIPS_PROMPT_VERSION,
+    input: capped,
+    schema: ResumeTipsOutputSchema,
+    userId,
+    systemInstruction: RESUME_TIPS_SYSTEM,
+    userPrompt: buildResumeTipsPrompt(capped),
+  });
+}
+
+/** Deterministic tips used when Gemini is over budget or unavailable. */
+export function buildFallbackResumeTips(input: ResumeTipsInput): ResumeTipsOutput {
+  const tips: ResumeTipsOutput["tips"] = [];
+  const topMissing = input.missingSkills.slice(0, 3);
+  if (topMissing.length > 0) {
+    tips.push({
+      title: `Cover the most requested skills: ${topMissing.map((m) => m.skill).join(", ")}`.slice(0, 80),
+      detail: `${topMissing.map((m) => `${m.skill} is in ${m.sharePct}%`).join(", ")} of ${input.role} postings. If you have used them, name them in a bullet; if not, a small project is the quickest proof.`.slice(0, 280),
+    });
+  }
+  if (input.missingSections.length > 0) {
+    tips.push({
+      title: `Add a clear ${input.missingSections.join(" / ")} section`.slice(0, 80),
+      detail: "Recruiters and applicant tracking systems look for standard headings such as Experience, Education and Skills.",
+    });
+  }
+  if (input.quantifiedResults < 3) {
+    tips.push({
+      title: "Show results with numbers",
+      detail: `Only ${input.quantifiedResults} measurable result(s) were found. Add figures such as latency cut by 30%, 1M rows a day, or a team of 5.`,
+    });
+  }
+  if (input.missingRoleTerms.length > 0) {
+    tips.push({
+      title: `Use the role's words: ${input.missingRoleTerms.join(", ")}`.slice(0, 80),
+      detail: `Your resume never says "${input.missingRoleTerms.join('", "')}". Use the target title in your summary and in matching job titles, where accurate.`.slice(0, 280),
+    });
+  }
+  if (tips.length === 0) {
+    tips.push({
+      title: "Tailor the top third of your resume",
+      detail: `Your resume already covers the basics for ${input.role}. Put the experience closest to the role in your summary and first bullets.`.slice(0, 280),
+    });
+  }
+  return { tips: tips.slice(0, 5) };
 }

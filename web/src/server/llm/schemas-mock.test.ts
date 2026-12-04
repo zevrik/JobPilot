@@ -5,6 +5,7 @@ import {
   ExplainMatchOutputSchema,
   ExtractSkillsOutputSchema,
   ParsedPreferencesSchema,
+  ResumeTipsOutputSchema,
 } from "@/server/llm/schemas";
 
 describe("ParsedPreferencesSchema", () => {
@@ -101,5 +102,22 @@ describe("mock responses (LLM_MODE=mock) are schema-valid and deterministic", ()
     );
     expect(out.summary).toBe("Matches Python for Dev at Acme.");
     expect(out.gaps.map((g) => g.importance)).toEqual(["high", "medium"]);
+  });
+});
+
+describe("resumeTips mock and schema", () => {
+  it("returns schema-valid, deterministic tips", () => {
+    const input = { role: "Backend Engineer", missingSkills: [{ skill: "Kafka", sharePct: 40 }, { skill: "Go", sharePct: 30 }, { skill: "Rust", sharePct: 10 }] };
+    const a = ResumeTipsOutputSchema.parse(buildMockResponse("resumeTips", input));
+    expect(a).toEqual(buildMockResponse("resumeTips", input));
+    expect(a.tips).toHaveLength(3);
+    expect(ResumeTipsOutputSchema.parse(buildMockResponse("resumeTips", undefined)).tips).toHaveLength(1);
+  });
+
+  it("rejects empty or oversized tip lists", () => {
+    expect(ResumeTipsOutputSchema.safeParse({ tips: [] }).success).toBe(false);
+    const tip = { title: "t", detail: "d" };
+    expect(ResumeTipsOutputSchema.safeParse({ tips: Array(6).fill(tip) }).success).toBe(false);
+    expect(ResumeTipsOutputSchema.safeParse({ tips: [{ title: "x".repeat(81), detail: "d" }] }).success).toBe(false);
   });
 });

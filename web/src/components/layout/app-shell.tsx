@@ -4,6 +4,7 @@ import {
   Activity,
   Bookmark,
   BriefcaseBusiness,
+  FileText,
   FilterX,
   LogOut,
   Menu,
@@ -29,6 +30,7 @@ import { cn } from "@/lib/utils";
 const NAV_ITEMS = [
   { href: "/app/onboarding", label: "Get started", icon: Sparkles },
   { href: "/app/matches", label: "Matches", icon: BriefcaseBusiness },
+  { href: "/app/resume", label: "Resume score", icon: FileText },
   { href: "/app/filtered", label: "Filtered out", icon: FilterX },
   { href: "/app/saved", label: "Saved", icon: Bookmark },
   { href: "/app/profile", label: "Profile", icon: UserCircle },

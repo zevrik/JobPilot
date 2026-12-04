@@ -14,6 +14,8 @@ import type {
   PreferencesData,
   ProfileData,
   RefreshResult,
+  ResumeScoreData,
+  ResumeUploadResult,
 } from "@/lib/api-types";
 
 /** Error carrying the API's { error: { code, message } } payload. */
@@ -175,6 +177,57 @@ export function useSaveProfile() {
     onSuccess: (data) => qc.setQueryData(queryKeys.profile, data),
     onError: onError("Could not update your profile"),
   });
+}
+
+/** Upload a resume PDF (multipart); the server keeps only the extracted text and skills. */
+export function useUploadResume() {
+  const qc = useQueryClient();
+  const onError = useErrorToast();
+  return useMutation({
+    mutationFn: async (file: File) => {
+      const form = new FormData();
+      form.set("file", file);
+      // No content-type header: the browser sets the multipart boundary.
+      return parseResponse<ResumeUploadResult>(await fetchWithAuth("/api/profile/resume", { method: "POST", body: form }));
+    },
+    onSuccess: (data) =>
+      qc.setQueryData<ProfileData>(queryKeys.profile, {
+        resumeText: data.resumeText,
+        skills: data.skills,
+        other: data.other,
+        updatedAt: data.updatedAt,
+      }),
+    onError: onError("Could not read the resume"),
+  });
+}
+
+export function useResumeScore() {
+  const onError = useErrorToast();
+  return useMutation({
+    mutationFn: (role: string) =>
+      apiFetch<ResumeScoreData>("/api/resume/score", { method: "POST", body: JSON.stringify({ role }) }),
+    onError: onError("Could not score the resume"),
+  });
+}
+
+const RESUME_ROLE_KEY = "jobpilot.resumeRole";
+
+/** Last role the resume was scored against (stored per browser). */
+export function readResumeRole(): string {
+  if (typeof window === "undefined") return "";
+  try {
+    return window.localStorage.getItem(RESUME_ROLE_KEY) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+export function writeResumeRole(role: string): void {
+  try {
+    window.localStorage.setItem(RESUME_ROLE_KEY, role);
+  } catch {
+    // Storage can be unavailable (private mode); the role just isn't remembered.
+  }
 }
 
 const FILTER_OPTIONS_KEY = "jobpilot.filterOptions";

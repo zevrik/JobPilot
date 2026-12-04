@@ -39,4 +39,15 @@ export const ExplainMatchOutputSchema = z.object({
 
 export type ExplainMatchOutput = z.infer<typeof ExplainMatchOutputSchema>;
 
-export type LlmTaskName = "parsePreferences" | "extractSkills" | "explainMatch";
+export const ResumeTipSchema = z.object({
+  title: z.string().min(1).max(80),
+  detail: z.string().min(1).max(280),
+});
+
+export const ResumeTipsOutputSchema = z.object({
+  tips: z.array(ResumeTipSchema).min(1).max(5),
+});
+
+export type ResumeTipsOutput = z.infer<typeof ResumeTipsOutputSchema>;
+
+export type LlmTaskName = "parsePreferences" | "extractSkills" | "explainMatch" | "resumeTips";

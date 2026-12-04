@@ -29,6 +29,9 @@ Measured numbers (jobs ingested, duplicates removed, cache hit rate, test counts
 - **Explanations and skill gaps** for the top 3 matches (Gemini, cached); other jobs explain on demand.
 - **Resume skills:** paste a resume to extract skills against a fixed 42-skill taxonomy
   ([shared/skills.json](shared/skills.json)).
+- **Resume score:** upload a PDF resume (only its text is kept), pick a role, and get a rule-based 0–100 score
+  (skills most listed in today's postings for that role 70, role wording 15, resume structure 15), improvement tips
+  from Gemini (cached, rule-based when over budget) and a shortlist of the postings to apply for.
 - **Workspace pages:** Matches, Filtered out, Saved/Applied board, Pipeline (run history chart with a table view),
   Profile, Settings, a `Ctrl+K` command palette, light and dark themes, and a public `/demo`.
 - **Operations:** `/api/health`, Sentry error monitoring, security headers with a CSP, daily Gemini budgets
@@ -165,6 +168,8 @@ Vercel environment variables. Production uses `LLM_MODE=live`; preview deploymen
 - Stale detection trusts the posting date from the board; a job that is re-dated or kept open for months is judged
   by that date.
 - Skills are matched against a fixed 42-skill taxonomy, so skills outside it do not count towards the score.
+- The resume score reads PDFs with selectable text only (no OCR for scanned resumes), finds sections by common
+  English headings, and compares against postings whose title contains every word of the chosen role.
 - Near-duplicate detection only compares jobs at the same company and location; the same role posted in two cities
   is kept twice.
 - Live AI is limited by the daily budget (150 calls overall, 20 per user by default). When it is reached, users get

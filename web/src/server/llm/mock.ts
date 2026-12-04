@@ -1,8 +1,10 @@
+import type { ResumeTipsInput } from "@/server/llm/prompts/resume-tips";
 import type {
   ExplainMatchOutput,
   ExtractSkillsOutput,
   LlmTaskName,
   ParsedPreferences,
+  ResumeTipsOutput,
 } from "@/server/llm/schemas";
 
 const COMMON_SKILL_KEYWORDS = [
@@ -105,6 +107,22 @@ function mockExplainMatch(input: {
   return { summary, why_fit, gaps };
 }
 
+function mockResumeTips(input: Partial<ResumeTipsInput>): ResumeTipsOutput {
+  const role = input.role ?? "the target role";
+  const tips: ResumeTipsOutput["tips"] = [];
+  for (const m of (input.missingSkills ?? []).slice(0, 2)) {
+    tips.push({
+      title: `Show ${m.skill} if you have used it`.slice(0, 80),
+      detail: `${m.skill} appears in ${m.sharePct}% of ${role} postings. Mock tip: add a line where you used it, or build a small project.`.slice(0, 280),
+    });
+  }
+  tips.push({
+    title: "Lead bullets with measurable results",
+    detail: `Mock tip for ${role}: start each experience bullet with what changed and by how much.`.slice(0, 280),
+  });
+  return { tips };
+}
+
 /** Generate deterministic schema-valid JSON for LLM_MODE=mock without calling Gemini. */
 export function buildMockResponse(task: LlmTaskName, input: unknown): unknown {
   if (task === "parsePreferences") {
@@ -120,6 +138,9 @@ export function buildMockResponse(task: LlmTaskName, input: unknown): unknown {
         ? (input as { resumeText: string }).resumeText
         : "";
     return mockExtractSkills(resumeText);
+  }
+  if (task === "resumeTips") {
+    return mockResumeTips((input ?? {}) as Partial<ResumeTipsInput>);
   }
   return mockExplainMatch((input ?? {}) as Parameters<typeof mockExplainMatch>[0]);
 }

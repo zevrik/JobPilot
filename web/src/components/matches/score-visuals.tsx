@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
  * Circular fit-score meter (0-100): accent arc over a lighter track of the same hue,
  * with the number in a text token. role="img" + label gives the value to screen readers.
  */
-export function ScoreRing({ score, size = 56 }: { score: number; size?: number }) {
+export function ScoreRing({ score, size = 56, label = "Fit score" }: { score: number; size?: number; label?: string }) {
   const stroke = 6;
   const r = (size - stroke) / 2;
   const c = 2 * Math.PI * r;
@@ -17,7 +17,7 @@ export function ScoreRing({ score, size = 56 }: { score: number; size?: number }
   return (
     <div
       role="img"
-      aria-label={`Fit score ${Math.round(value)} out of 100`}
+      aria-label={`${label} ${Math.round(value)} out of 100`}
       className="relative shrink-0"
       style={{ width: size, height: size }}
     >
@@ -79,22 +79,32 @@ export function QualityBadge({ flags, qualityScore }: { flags: JobFlag[]; qualit
  */
 export function ScoreBreakdownBars({ breakdown }: { breakdown: Partial<ScoreBreakdown> }) {
   return (
+    <ScoreBars
+      parts={SCORE_PARTS.map((part) => ({ key: part.key, label: part.label, max: part.max, value: breakdown[part.key] ?? 0 }))}
+    />
+  );
+}
+
+/** Generic version of ScoreBreakdownBars: one bar per part, each against its own maximum. */
+export function ScoreBars({ parts }: { parts: { key: string; label: string; value: number; max: number }[] }) {
+  return (
     <dl className="space-y-3">
-      {SCORE_PARTS.map((part) => {
-        const value = breakdown[part.key] ?? 0;
+      {parts.map((part) => {
+        const value = part.value;
         const pct = Math.max(0, Math.min(100, (value / part.max) * 100));
         return (
-          <div key={part.key}>
-            <div className="flex items-baseline justify-between text-sm">
-              <dt className="text-muted-foreground">{part.label}</dt>
-              <dd className="font-medium tabular-nums">
+          // Valid <dl> grouping: div > dt + dd only, so the bar lives inside the dd.
+          <div key={part.key} className="relative">
+            <dt className="pr-16 text-sm text-muted-foreground">{part.label}</dt>
+            <dd>
+              <span className="absolute right-0 top-0 text-sm font-medium tabular-nums">
                 {value.toFixed(value % 1 === 0 ? 0 : 1)}
                 <span className="text-muted-foreground"> / {part.max}</span>
-              </dd>
-            </div>
-            <div className="mt-1.5 h-2 rounded-full bg-chart-track" aria-hidden="true">
-              <div className="h-2 rounded-l-sm rounded-r-[4px] bg-chart" style={{ width: `${pct}%` }} />
-            </div>
+              </span>
+              <div className="mt-1.5 h-2 rounded-full bg-chart-track" aria-hidden="true">
+                <div className="h-2 rounded-l-sm rounded-r-[4px] bg-chart" style={{ width: `${pct}%` }} />
+              </div>
+            </dd>
           </div>
         );
       })}

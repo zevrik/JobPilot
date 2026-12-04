@@ -31,6 +31,50 @@ export interface ProfileData {
   updatedAt: string | null;
 }
 
+export interface ResumeUploadResult extends ProfileData {
+  pages: number;
+  fileName: string;
+  notice: string | null;
+}
+
+export interface ResumeSkillDemand {
+  skill: string;
+  postings: number;
+  share: number;
+  hasSkill: boolean;
+}
+
+export interface ResumeJobToApply {
+  id: number;
+  title: string;
+  company: string;
+  location: string | null;
+  isRemote: boolean;
+  applyUrl: string;
+  postedAt: string | null;
+  matched: string[];
+  missing: string[];
+  otherLocations: number;
+}
+
+export interface ResumeScoreData {
+  role: string;
+  score: number | null;
+  breakdown: { skills: number | null; roleWording: number; structure: number };
+  postingsAnalyzed: number;
+  broadened: boolean;
+  demand: ResumeSkillDemand[];
+  sections: { experience: boolean; education: boolean; skills: boolean; projectsOrSummary: boolean };
+  quantifiedResults: number;
+  roleTermsFound: string[];
+  roleTermsMissing: string[];
+  jobsToApply: ResumeJobToApply[];
+  tips: { title: string; detail: string }[];
+  tipsSource: "ai" | "rules";
+  cacheHit: boolean;
+  notice: string | null;
+}
+
 export interface SkillGap {
   skill: string;
   importance: "high" | "medium" | "low";

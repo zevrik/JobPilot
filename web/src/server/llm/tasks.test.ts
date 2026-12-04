@@ -10,7 +10,16 @@ import { buildExtractSkillsPrompt } from "@/server/llm/prompts/extract-skills";
 import { buildParsePreferencesPrompt } from "@/server/llm/prompts/parse-preferences";
 import { ExplainMatchOutputSchema, ParsedPreferencesSchema } from "@/server/llm/schemas";
 import { normalizeExtractedSkills } from "@/server/llm/skills-taxonomy";
-import { buildFallbackExplanation, explainMatch, extractSkills, parsePreferences } from "@/server/llm/tasks";
+import { buildResumeTipsPrompt, type ResumeTipsInput } from "@/server/llm/prompts/resume-tips";
+import { ResumeTipsOutputSchema } from "@/server/llm/schemas";
+import {
+  buildFallbackExplanation,
+  buildFallbackResumeTips,
+  explainMatch,
+  extractSkills,
+  parsePreferences,
+  resumeTips,
+} from "@/server/llm/tasks";
 
 const META = { cacheHit: false, hitCount: 0, model: "mock", fallbackUsed: false };
 const PREFS = ParsedPreferencesSchema.parse({
@@ -124,5 +133,73 @@ describe("buildFallbackExplanation (no AI)", () => {
     });
     expect(out.summary.length).toBeLessThanOrEqual(200);
     expect(out.gaps).toHaveLength(3);
+  });
+});
+
+const TIPS_INPUT: ResumeTipsInput = {
+  role: "Backend Engineer",
+  score: 72,
+  postingsAnalyzed: 120,
+  missingSkills: [
+    { skill: "Kafka", sharePct: 40 },
+    { skill: "Kubernetes", sharePct: 35 },
+    { skill: "Go", sharePct: 30 },
+    { skill: "Terraform", sharePct: 20 },
+  ],
+  presentSkills: ["Python", "PostgreSQL"],
+  missingSections: ["Education"],
+  quantifiedResults: 1,
+  missingRoleTerms: ["backend"],
+  resumeExcerpt: "Engineer at Sample Corp",
+};
+
+describe("resumeTips task", () => {
+  it("caps the input that reaches the prompt and the cache key", async () => {
+    mockGenerateJson.mockResolvedValue({ data: { tips: [{ title: "t", detail: "d" }] }, ...META });
+    await resumeTips(
+      {
+        ...TIPS_INPUT,
+        role: ` ${"r".repeat(100)} `,
+        missingSkills: Array.from({ length: 12 }, (_, i) => ({ skill: `S${i}`, sharePct: 10 })),
+        presentSkills: Array.from({ length: 20 }, (_, i) => `P${i}`),
+        resumeExcerpt: "x".repeat(9000),
+      },
+      "u1",
+    );
+    const call = mockGenerateJson.mock.calls[0][0];
+    expect(call.task).toBe("resumeTips");
+    expect(call.promptVersion).toBe("v1");
+    expect(call.input.role).toHaveLength(80);
+    expect(call.input.missingSkills).toHaveLength(8);
+    expect(call.input.presentSkills).toHaveLength(15);
+    expect(call.input.resumeExcerpt).toHaveLength(6000);
+    expect(call.userPrompt).toContain("<UNTRUSTED_RESUME>");
+    expect(call.systemInstruction).toMatch(/Never suggest claiming skills/);
+  });
+
+  it("builds a prompt that states the analysis, including empty parts", () => {
+    const prompt = buildResumeTipsPrompt({ ...TIPS_INPUT, score: null, missingSkills: [], presentSkills: [], missingSections: [], missingRoleTerms: [] });
+    expect(prompt).toContain("not enough postings to score");
+    expect(prompt).toContain("Frequently requested skills missing from the resume: none");
+    expect(buildResumeTipsPrompt(TIPS_INPUT)).toContain("Kafka (40% of postings)");
+  });
+});
+
+describe("buildFallbackResumeTips (no AI)", () => {
+  it("covers missing skills, sections, numbers and role words, within the schema", () => {
+    const res = buildFallbackResumeTips(TIPS_INPUT);
+    expect(ResumeTipsOutputSchema.parse(res)).toEqual(res);
+    expect(res.tips.map((t) => t.title)).toEqual([
+      "Cover the most requested skills: Kafka, Kubernetes, Go",
+      "Add a clear Education section",
+      "Show results with numbers",
+      "Use the role's words: backend",
+    ]);
+  });
+
+  it("still gives one tip for a strong resume", () => {
+    const res = buildFallbackResumeTips({ ...TIPS_INPUT, missingSkills: [], missingSections: [], quantifiedResults: 5, missingRoleTerms: [] });
+    expect(res.tips).toHaveLength(1);
+    expect(res.tips[0].title).toBe("Tailor the top third of your resume");
   });
 });

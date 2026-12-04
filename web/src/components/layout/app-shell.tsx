@@ -77,8 +77,8 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="flex min-h-screen bg-background text-foreground">
-      {/* Desktop sidebar */}
-      <aside className="hidden w-60 shrink-0 border-r border-border bg-card md:flex md:flex-col">
+      {/* Desktop sidebar: stays in place while the page scrolls (scrolls on its own only if taller than the screen). */}
+      <aside className="hidden w-60 shrink-0 border-r border-border bg-card md:sticky md:top-0 md:flex md:h-screen md:flex-col md:self-start md:overflow-y-auto">
         <div className="flex h-14 items-center border-b border-border px-4">
           <Logo />
         </div>
@@ -112,7 +112,8 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       {/* Main area */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-14 items-center justify-between border-b border-border bg-card px-4 sm:px-6">
+        {/* Top bar stays visible while the page scrolls. */}
+        <header className="sticky top-0 z-40 flex h-14 items-center justify-between border-b border-border bg-card px-4 sm:px-6">
           <div className="flex items-center gap-2">
             <Button
               variant="ghost"

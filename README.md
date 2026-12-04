@@ -33,7 +33,7 @@ Measured numbers (jobs ingested, duplicates removed, cache hit rate, test counts
   score for one or all of them (skills most listed in today's postings for that role 70, role wording 15, resume
   structure 15), improvement tips from Gemini (cached, rule-based when over budget), a shortlist of postings to apply
   for, and a side-by-side comparison. Scores are saved per resume.
-- **Rank with a resume:** on Matches, pick which saved resume ranks your jobs (re-ranks at once) and which of its
+- **Rank with a resume:** on Matches and in onboarding, pick which saved resume ranks your jobs (Matches re-ranks at once) and which of its
   skills count, or upload a resume just to pick skills.
 - **Workspace pages:** Matches, Filtered out, Saved/Applied board, Pipeline (run history chart with a table view),
   Profile, Settings, a `Ctrl+K` command palette, light and dark themes, and a public `/demo`.

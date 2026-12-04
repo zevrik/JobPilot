@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { PageHeader } from "@/components/layout/page-parts";
 import { PreferencesEditor } from "@/components/preferences/preferences-editor";
 import { ResumeSkills } from "@/components/preferences/resume-skills";
+import { ResumeRankingPanel } from "@/components/resume/resume-ranking-panel";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
 import { usePreferences, useProfile, useRefreshMatches } from "@/lib/api-client";
@@ -49,7 +50,7 @@ export function OnboardingView() {
 
       <ol className="flex flex-wrap gap-x-6 gap-y-2" aria-label="Setup progress">
         <Step done={hasPrefs}>1. Describe your target role</Step>
-        <Step done={hasSkills}>2. Add your skills (optional)</Step>
+        <Step done={hasSkills}>2. Add your skills from a resume (optional)</Step>
         <Step done={false}>3. Rank jobs</Step>
       </ol>
 
@@ -60,11 +61,17 @@ export function OnboardingView() {
         <PreferencesEditor />
       </section>
 
-      <section aria-labelledby="step-resume">
+      <section aria-labelledby="step-resume" className="space-y-3">
         <h2 id="step-resume" className="sr-only">
           Step 2: resume skills
         </h2>
-        <ResumeSkills />
+        <ResumeRankingPanel variant="onboarding" canRank={hasPrefs} onRank={() => {}} />
+        <details className="rounded-xl border border-border bg-card">
+          <summary className="cursor-pointer px-4 py-3 text-sm font-medium">No PDF? Paste your resume text or type skills instead</summary>
+          <div className="border-t border-border">
+            <ResumeSkills />
+          </div>
+        </details>
       </section>
 
       <div className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-card p-4">

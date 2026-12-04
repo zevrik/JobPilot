@@ -14,10 +14,20 @@ import type { SavedResume } from "@/lib/api-types";
 import { cn } from "@/lib/utils";
 
 /**
- * Matches page: choose which saved resume (and which of its skills) ranking uses, or upload one just to pick
- * skills. Picking a different resume re-ranks immediately; skill edits apply with one button.
+ * Choose which saved resume (and which of its skills) ranking uses, or upload one just to pick skills.
+ * On Matches, picking a different resume re-ranks immediately. During onboarding nothing is ranked here:
+ * the skills are only saved, and step 3 ("Show my matches") ranks.
  */
-export function ResumeRankingPanel({ canRank, onRank }: { canRank: boolean; onRank: () => void }) {
+export function ResumeRankingPanel({
+  canRank,
+  onRank,
+  variant = "matches",
+}: {
+  canRank: boolean;
+  onRank: () => void;
+  variant?: "matches" | "onboarding";
+}) {
+  const onboarding = variant === "onboarding";
   const resumes = useResumes();
   const update = useUpdateResume();
   const [viewId, setViewId] = useState<number | null>(null);
@@ -31,7 +41,7 @@ export function ResumeRankingPanel({ canRank, onRank }: { canRank: boolean; onRa
   const selected = draft && viewed && draft.id === viewed.id ? draft.skills : new Set(viewed?.selectedSkills ?? []);
   const options = viewed ? [...new Set([...viewed.extractedSkills, ...viewed.selectedSkills])] : [];
   const rankAfter = () => {
-    if (canRank) onRank();
+    if (canRank && !onboarding) onRank();
   };
 
   const pickResume = (r: SavedResume) => {
@@ -64,11 +74,11 @@ export function ResumeRankingPanel({ canRank, onRank }: { canRank: boolean; onRa
   };
 
   return (
-    <Card className="mb-4 p-4 sm:p-5">
+    <Card className={cn("p-4 sm:p-5", !onboarding && "mb-4")}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <FileText className="h-5 w-5 text-muted-foreground" aria-hidden="true" />
-          <h2 className="text-base font-semibold">Rank with your resume</h2>
+          <h2 className="text-base font-semibold">{onboarding ? "Add skills from your resume" : "Rank with your resume"}</h2>
         </div>
         {list.length > 0 && (
           <Link href="/app/resume" className="text-sm font-medium underline-offset-4 hover:underline">
@@ -82,14 +92,16 @@ export function ResumeRankingPanel({ canRank, onRank }: { canRank: boolean; onRa
       ) : list.length === 0 ? (
         <div className="mt-3">
           <p className="mb-3 text-sm text-muted-foreground">
-            Upload a resume to pick the skills your matches are ranked by. This only reads skills; nothing is scored.
+            {onboarding
+              ? "Upload your resume and JobPilot picks out your skills, so you don't have to type them. Nothing is scored."
+              : "Upload a resume to pick the skills your matches are ranked by. This only reads skills; nothing is scored."}
           </p>
           <ResumeUpload compact onUploaded={(d) => setViewId(d.resume.id)} />
         </div>
       ) : (
         <>
           <fieldset className="mt-3">
-            <legend className="text-sm text-muted-foreground">Resume used for ranking</legend>
+            <legend className="text-sm text-muted-foreground">{onboarding ? "Resume to take skills from" : "Resume used for ranking"}</legend>
             <div className="mt-2 grid gap-2 sm:grid-cols-2">
               {list.map((r) => {
                 const isViewed = viewed?.id === r.id;
@@ -135,9 +147,11 @@ export function ResumeRankingPanel({ canRank, onRank }: { canRank: boolean; onRa
               <div className="mt-3 flex flex-wrap items-center gap-2">
                 <Button size="sm" onClick={applySkills} disabled={update.isPending || selected.size === 0}>
                   {update.isPending && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
-                  {viewed.active ? "Update matches with these skills" : "Use this resume"}
+                  {viewed.active ? (onboarding ? "Save these skills" : "Update matches with these skills") : "Use this resume"}
                 </Button>
-                {!canRank && <span className="text-xs text-muted-foreground">Set up your preferences to see ranked matches.</span>}
+                {!canRank && !onboarding && (
+                  <span className="text-xs text-muted-foreground">Set up your preferences to see ranked matches.</span>
+                )}
               </div>
             </div>
           )}

@@ -76,9 +76,13 @@ export function AppShell({ children }: { children: ReactNode }) {
   );
 
   return (
-    <div className="flex min-h-screen bg-background text-foreground">
-      {/* Desktop sidebar: stays in place while the page scrolls (scrolls on its own only if taller than the screen). */}
-      <aside className="hidden w-60 shrink-0 border-r border-border bg-card md:sticky md:top-0 md:flex md:h-screen md:flex-col md:self-start md:overflow-y-auto">
+    <div className="min-h-screen bg-background text-foreground">
+      {/*
+        Desktop sidebar and the top bar are fixed to the window (not sticky): sticky boxes get re-rasterised at
+        sub-pixel offsets at the end of the page with fractional display scaling, which looks like a 1px jump.
+        The sidebar scrolls on its own only if it is taller than the screen.
+      */}
+      <aside className="hidden border-r border-border bg-card md:fixed md:inset-y-0 md:left-0 md:z-30 md:flex md:w-60 md:flex-col md:overflow-y-auto">
         <div className="flex h-14 items-center border-b border-border px-4">
           <Logo />
         </div>
@@ -111,9 +115,8 @@ export function AppShell({ children }: { children: ReactNode }) {
       )}
 
       {/* Main area */}
-      <div className="flex min-w-0 flex-1 flex-col">
-        {/* Top bar stays visible while the page scrolls. */}
-        <header className="sticky top-0 z-40 flex h-14 items-center justify-between border-b border-border bg-card px-4 sm:px-6">
+      <div className="flex min-h-screen min-w-0 flex-col pt-14 md:pl-60">
+        <header className="fixed inset-x-0 top-0 z-40 flex h-14 items-center justify-between border-b border-border bg-card px-4 sm:px-6 md:left-60">
           <div className="flex items-center gap-2">
             <Button
               variant="ghost"

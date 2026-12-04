@@ -31,9 +31,29 @@ export interface ProfileData {
   updatedAt: string | null;
 }
 
-export interface ResumeUploadResult extends ProfileData {
+export interface SavedResume {
+  id: number;
+  name: string;
+  chars: number;
+  extractedSkills: string[];
+  selectedSkills: string[];
+  /** The resume whose selected skills ranking uses. */
+  active: boolean;
+  createdAt: string;
+  scoreRole: string | null;
+  scoredAt: string | null;
+  lastScore: ResumeScoreData | null;
+}
+
+export interface ResumesData {
+  resumes: SavedResume[];
+  limit: number;
+}
+
+export interface ResumeUploadResult {
+  resume: SavedResume;
   pages: number;
-  fileName: string;
+  other: string[];
   notice: string | null;
 }
 

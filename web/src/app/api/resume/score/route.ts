@@ -8,6 +8,7 @@ import { LlmBudgetError } from "@/server/llm/budget";
 import type { ResumeTipsInput } from "@/server/llm/prompts/resume-tips";
 import { buildFallbackResumeTips, resumeTips } from "@/server/llm/tasks";
 import { roleTerms, scoreResume, type RolePosting } from "@/server/ranking/resume-score";
+import { getResumeForScoring, ResumeNotFoundError, saveResumeScore } from "@/server/resumes";
 
 const BodySchema = z.object({
   role: z
@@ -16,11 +17,7 @@ const BodySchema = z.object({
     .min(2, "Enter a role, for example Backend Engineer")
     .max(80)
     .refine((r) => roleTerms(r).all.length > 0, "Enter a role, for example Backend Engineer"),
-});
-
-const ProfileRowSchema = z.object({
-  resume_text: z.string().nullable(),
-  skills: z.array(z.string()),
+  resumeId: z.number().int().positive(),
 });
 
 const PostingRowSchema = z.object({
@@ -47,24 +44,19 @@ function likePattern(term: string): string {
 }
 
 /**
- * Score the saved resume for a role (rules, against today's active postings for that role), list the best
- * jobs to apply for, and add improvement tips (Gemini, cached; rule-based if over budget).
+ * Score one saved resume for a role (rules, against today's active postings for that role), list the best
+ * jobs to apply for, add improvement tips (Gemini, cached; rule-based if over budget), and save the result
+ * on the resume so it can be compared with the user's other resumes later.
  */
 export async function POST(request: Request): Promise<NextResponse> {
   try {
     const user = await requireUser(request);
-    const { role } = await parseBody(request, BodySchema);
+    const { role, resumeId } = await parseBody(request, BodySchema);
 
-    const profileRows = await query(
-      "SELECT resume_text, skills FROM user_profiles WHERE user_id = $1::uuid;",
-      [user.id],
-      ProfileRowSchema,
-    );
-    const resumeText = profileRows[0]?.resume_text?.trim() ?? "";
-    const resumeSkills = profileRows[0]?.skills ?? [];
-    if (!resumeText) {
-      return jsonError("NO_RESUME", "Upload a resume PDF (or paste your resume on the Profile page) first.", 400);
-    }
+    // The score is about the resume itself, so it uses every skill found in it (not just the ones selected for ranking).
+    const resume = await getResumeForScoring(user.id, resumeId);
+    const resumeText = resume.text.trim();
+    const resumeSkills = resume.skills;
 
     // Narrow in SQL by the role's core words (seniority words dropped); exact word matching happens in scoreResume.
     const rows = await query(
@@ -128,10 +120,11 @@ export async function POST(request: Request): Promise<NextResponse> {
       tips = buildFallbackResumeTips(tipsInput).tips;
     }
 
-    return NextResponse.json({
-      data: { ...result, tips, tipsSource, cacheHit, notice },
-    });
+    const data = { ...result, tips, tipsSource, cacheHit, notice };
+    await saveResumeScore(user.id, resumeId, result.role, { ...data, cacheHit: false, notice: null });
+    return NextResponse.json({ data });
   } catch (err) {
+    if (err instanceof ResumeNotFoundError) return jsonError(err.code, err.message, err.status);
     return handleApiError(err, "Failed to score the resume");
   }
 }

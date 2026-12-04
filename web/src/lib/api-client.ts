@@ -15,7 +15,9 @@ import type {
   ProfileData,
   RefreshResult,
   ResumeScoreData,
+  ResumesData,
   ResumeUploadResult,
+  SavedResume,
 } from "@/lib/api-types";
 
 /** Error carrying the API's { error: { code, message } } payload. */
@@ -64,6 +66,7 @@ export const queryKeys = {
   match: (id: number) => ["match", id] as const,
   summary: ["matches", "summary"] as const,
   pipeline: ["pipeline-status"] as const,
+  resumes: ["resumes"] as const,
 };
 
 function useSignedIn(): boolean {
@@ -179,33 +182,69 @@ export function useSaveProfile() {
   });
 }
 
-/** Upload a resume PDF (multipart); the server keeps only the extracted text and skills. */
-export function useUploadResume() {
+/** Saved resumes (up to 4) with their skills and last score. */
+export function useResumes() {
+  const enabled = useSignedIn();
+  return useQuery({
+    queryKey: queryKeys.resumes,
+    queryFn: () => apiFetch<ResumesData>("/api/resumes"),
+    enabled,
+  });
+}
+
+function useInvalidateResumes() {
   const qc = useQueryClient();
+  return () => {
+    qc.invalidateQueries({ queryKey: queryKeys.resumes });
+    // The active resume's text and selected skills live in the profile too.
+    qc.invalidateQueries({ queryKey: queryKeys.profile });
+  };
+}
+
+/** Upload a resume PDF (multipart) as a new saved resume; the server keeps only the extracted text and skills. */
+export function useUploadResume() {
+  const invalidate = useInvalidateResumes();
   const onError = useErrorToast();
   return useMutation({
     mutationFn: async (file: File) => {
       const form = new FormData();
       form.set("file", file);
       // No content-type header: the browser sets the multipart boundary.
-      return parseResponse<ResumeUploadResult>(await fetchWithAuth("/api/profile/resume", { method: "POST", body: form }));
+      return parseResponse<ResumeUploadResult>(await fetchWithAuth("/api/resumes", { method: "POST", body: form }));
     },
-    onSuccess: (data) =>
-      qc.setQueryData<ProfileData>(queryKeys.profile, {
-        resumeText: data.resumeText,
-        skills: data.skills,
-        other: data.other,
-        updatedAt: data.updatedAt,
-      }),
+    onSuccess: invalidate,
     onError: onError("Could not read the resume"),
   });
 }
 
-export function useResumeScore() {
+export function useUpdateResume() {
+  const invalidate = useInvalidateResumes();
   const onError = useErrorToast();
   return useMutation({
-    mutationFn: (role: string) =>
-      apiFetch<ResumeScoreData>("/api/resume/score", { method: "POST", body: JSON.stringify({ role }) }),
+    mutationFn: ({ id, ...body }: { id: number; name?: string; selectedSkills?: string[]; activate?: true }) =>
+      apiFetch<SavedResume>(`/api/resumes/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
+    onSuccess: invalidate,
+    onError: onError("Could not update the resume"),
+  });
+}
+
+export function useDeleteResume() {
+  const invalidate = useInvalidateResumes();
+  const onError = useErrorToast();
+  return useMutation({
+    mutationFn: (id: number) => apiFetch<{ deleted: boolean }>(`/api/resumes/${id}`, { method: "DELETE" }),
+    onSuccess: invalidate,
+    onError: onError("Could not delete the resume"),
+  });
+}
+
+export function useResumeScore() {
+  const qc = useQueryClient();
+  const onError = useErrorToast();
+  return useMutation({
+    mutationFn: ({ role, resumeId }: { role: string; resumeId: number }) =>
+      apiFetch<ResumeScoreData>("/api/resume/score", { method: "POST", body: JSON.stringify({ role, resumeId }) }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.resumes }),
     onError: onError("Could not score the resume"),
   });
 }

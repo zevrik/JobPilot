@@ -29,9 +29,12 @@ Measured numbers (jobs ingested, duplicates removed, cache hit rate, test counts
 - **Explanations and skill gaps** for the top 3 matches (Gemini, cached); other jobs explain on demand.
 - **Resume skills:** paste a resume to extract skills against a fixed 42-skill taxonomy
   ([shared/skills.json](shared/skills.json)).
-- **Resume score:** upload a PDF resume (only its text is kept), pick a role, and get a rule-based 0–100 score
-  (skills most listed in today's postings for that role 70, role wording 15, resume structure 15), improvement tips
-  from Gemini (cached, rule-based when over budget) and a shortlist of the postings to apply for.
+- **Resume score:** save up to 4 PDF resumes (only their text is kept), pick a role, and get a rule-based 0–100
+  score for one or all of them (skills most listed in today's postings for that role 70, role wording 15, resume
+  structure 15), improvement tips from Gemini (cached, rule-based when over budget), a shortlist of postings to apply
+  for, and a side-by-side comparison. Scores are saved per resume.
+- **Rank with a resume:** on Matches, pick which saved resume ranks your jobs (re-ranks at once) and which of its
+  skills count, or upload a resume just to pick skills.
 - **Workspace pages:** Matches, Filtered out, Saved/Applied board, Pipeline (run history chart with a table view),
   Profile, Settings, a `Ctrl+K` command palette, light and dark themes, and a public `/demo`.
 - **Operations:** `/api/health`, Sentry error monitoring, security headers with a CSP, daily Gemini budgets

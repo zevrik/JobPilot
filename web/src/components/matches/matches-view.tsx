@@ -8,6 +8,7 @@ import { Suspense, useMemo, useState, type ReactNode } from "react";
 import { CardListSkeleton, EmptyState, ErrorState, PageHeader } from "@/components/layout/page-parts";
 import { JobDrawer } from "@/components/matches/job-drawer";
 import { MatchCard } from "@/components/matches/match-card";
+import { ResumeRankingPanel } from "@/components/resume/resume-ranking-panel";
 import { Button } from "@/components/ui/button";
 import { Pagination } from "@/components/ui/pagination";
 import { useToast } from "@/components/ui/toast";
@@ -161,6 +162,7 @@ export function MatchesView() {
   return (
     <div>
       {header}
+      <ResumeRankingPanel canRank={hasPreferences} onRank={onRefresh} />
       {!hasPreferences ? (
         <EmptyState
           icon={SlidersHorizontal}

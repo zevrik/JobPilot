@@ -9,15 +9,16 @@ import {
   Lightbulb,
   Loader2,
   MapPin,
-  Upload,
+  Trash2,
   Wifi,
   X,
 } from "lucide-react";
 import Link from "next/link";
-import { useRef, useState, type DragEvent } from "react";
+import { useRef, useState } from "react";
 
 import { PageHeader } from "@/components/layout/page-parts";
 import { ScoreBars, ScoreRing } from "@/components/matches/score-visuals";
+import { ResumeUpload } from "@/components/resume/resume-upload";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -26,17 +27,15 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/components/ui/toast";
 import {
   readResumeRole,
+  useDeleteResume,
   usePreferences,
-  useProfile,
+  useResumes,
   useResumeScore,
-  useUploadResume,
   writeResumeRole,
 } from "@/lib/api-client";
-import type { ResumeScoreData } from "@/lib/api-types";
+import type { ResumeScoreData, SavedResume } from "@/lib/api-types";
 import { timeAgo } from "@/lib/format";
 import { cn } from "@/lib/utils";
-
-const MAX_BYTES = 4 * 1024 * 1024;
 
 const SECTION_ROWS = [
   { key: "experience", label: "Experience section" },
@@ -59,56 +58,69 @@ function YesNo({ ok, yes, no }: { ok: boolean; yes: string; no: string }) {
   );
 }
 
-/** Upload a PDF resume, pick a role, and get a rule-based score, tips and the best jobs to apply for. */
+/** Save up to 4 resumes, score any (or all) of them for a role, and compare the saved scores. */
 export function ResumeView() {
   const { toast } = useToast();
-  const profile = useProfile();
+  const resumes = useResumes();
   const preferences = usePreferences();
-  const upload = useUploadResume();
   const scoreResume = useResumeScore();
-  const inputRef = useRef<HTMLInputElement>(null);
+  const remove = useDeleteResume();
   const resultRef = useRef<HTMLDivElement>(null);
-  const [dragOver, setDragOver] = useState(false);
+  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<number | null>(null);
+  const [scoringAll, setScoringAll] = useState<{ done: number; total: number } | null>(null);
   // Rendered only after client-side auth resolves, so localStorage is available here.
   const [roleInput, setRoleInput] = useState<string>(() => readResumeRole());
 
+  const list = resumes.data?.resumes ?? [];
+  const limit = resumes.data?.limit ?? 4;
+  const selected = list.find((r) => r.id === selectedId) ?? list.find((r) => r.active) ?? list[0] ?? null;
   const prefRoles = preferences.data?.parsed?.roles ?? [];
   const role = roleInput.trim() || prefRoles[0] || "";
-  const hasResume = Boolean(profile.data?.resumeText.trim());
+  const busy = scoreResume.isPending || scoringAll !== null;
+  const shown: ResumeScoreData | null = selected?.lastScore ?? null;
+  const scored = list.filter((r) => r.lastScore);
 
-  const onFile = (file: File | undefined) => {
-    if (!file) return;
-    if (file.type !== "application/pdf" && !file.name.toLowerCase().endsWith(".pdf")) {
-      toast({ kind: "error", title: "Only PDF files are supported" });
-      return;
+  const onScore = () => {
+    if (!role || !selected) return;
+    writeResumeRole(role);
+    scoreResume.mutate(
+      { role, resumeId: selected.id },
+      { onSuccess: () => requestAnimationFrame(() => resultRef.current?.focus()) },
+    );
+  };
+
+  const onScoreAll = async () => {
+    if (!role || list.length === 0) return;
+    writeResumeRole(role);
+    setScoringAll({ done: 0, total: list.length });
+    let failed = 0;
+    for (const [i, r] of list.entries()) {
+      try {
+        await scoreResume.mutateAsync({ role, resumeId: r.id });
+      } catch {
+        failed += 1;
+      }
+      setScoringAll({ done: i + 1, total: list.length });
     }
-    if (file.size > MAX_BYTES) {
-      toast({ kind: "error", title: "The PDF is larger than 4 MB" });
-      return;
-    }
-    upload.mutate(file, {
-      onSuccess: (d) => {
-        scoreResume.reset();
-        toast({
-          kind: d.notice ? "info" : "success",
-          title: `Read ${d.fileName}: ${d.pages} page${d.pages === 1 ? "" : "s"}, ${d.skills.length} skills found`,
-          description: d.notice ?? undefined,
-        });
-      },
+    setScoringAll(null);
+    toast({
+      kind: failed ? "error" : "success",
+      title: failed ? `Scored ${list.length - failed} of ${list.length} resumes` : `Scored ${list.length} resumes for ${role}`,
     });
   };
 
-  const onDrop = (e: DragEvent<HTMLLabelElement>) => {
-    e.preventDefault();
-    setDragOver(false);
-    onFile(e.dataTransfer.files[0]);
-  };
-
-  const onScore = () => {
-    if (!role) return;
-    writeResumeRole(role);
-    scoreResume.mutate(role, {
-      onSuccess: () => requestAnimationFrame(() => resultRef.current?.focus()),
+  const onDelete = (r: SavedResume) => {
+    if (confirmDelete !== r.id) {
+      setConfirmDelete(r.id);
+      return;
+    }
+    remove.mutate(r.id, {
+      onSuccess: () => {
+        setConfirmDelete(null);
+        if (selectedId === r.id) setSelectedId(null);
+        toast({ kind: "info", title: `Deleted "${r.name}"` });
+      },
     });
   };
 
@@ -116,77 +128,101 @@ export function ResumeView() {
     <div className="space-y-4">
       <PageHeader
         title="Resume score"
-        description="Upload your resume, choose a role, and see how it compares with today's real postings for that role, plus the jobs that fit it best."
+        description="Save up to 4 resumes, score them for a role against today's real postings, and compare. The resume marked “In use” ranks your matches."
       />
 
       <Card className="p-5">
         <div className="flex items-center gap-2">
           <FileText className="h-5 w-5 text-muted-foreground" aria-hidden="true" />
-          <h2 className="text-base font-semibold">1. Your resume</h2>
+          <h2 className="text-base font-semibold">1. Your resumes</h2>
+          <span className="text-sm text-muted-foreground">
+            ({list.length} of {limit})
+          </span>
         </div>
 
-        {profile.isPending ? (
+        {resumes.isPending ? (
           <Skeleton className="mt-4 h-28 w-full" />
         ) : (
           <>
-            <label
-              htmlFor="resume-file"
-              onDragOver={(e) => {
-                e.preventDefault();
-                setDragOver(true);
-              }}
-              onDragLeave={() => setDragOver(false)}
-              onDrop={onDrop}
-              className={cn(
-                "mt-4 flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed px-4 py-8 text-center transition-colors focus-within:ring-2 focus-within:ring-ring",
-                dragOver ? "border-primary bg-accent" : "border-border hover:bg-muted",
-              )}
-            >
-              {upload.isPending ? (
-                <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" aria-hidden="true" />
-              ) : (
-                <Upload className="h-6 w-6 text-muted-foreground" aria-hidden="true" />
-              )}
-              <span className="text-sm font-medium">
-                {upload.isPending ? "Reading your resume…" : hasResume ? "Upload a new PDF to replace your resume" : "Drop your resume PDF here, or click to choose"}
-              </span>
-              <span className="text-xs text-muted-foreground">
-                PDF with selectable text, up to 4 MB. Only the text is kept; the file is not stored.
-              </span>
-              <input
-                ref={inputRef}
-                id="resume-file"
-                type="file"
-                accept="application/pdf,.pdf"
-                className="sr-only"
-                disabled={upload.isPending}
-                onChange={(e) => {
-                  onFile(e.target.files?.[0]);
-                  e.target.value = "";
-                }}
-              />
-            </label>
-
-            {hasResume && profile.data && (
-              <div className="mt-4 text-sm">
-                <p className="text-muted-foreground">
-                  On file: {profile.data.resumeText.length.toLocaleString()} characters, {profile.data.skills.length} skills
-                  {profile.data.updatedAt ? `, updated ${timeAgo(profile.data.updatedAt)}` : ""}.{" "}
-                  <Link href="/app/profile" className="font-medium text-foreground underline underline-offset-4">
-                    Edit text and skills
-                  </Link>
-                </p>
-                {profile.data.skills.length > 0 && (
-                  <ul className="mt-2 flex flex-wrap gap-1.5" aria-label="Skills found in your resume">
-                    {profile.data.skills.map((s) => (
-                      <li key={s}>
-                        <Badge variant="success">{s}</Badge>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
+            {list.length > 0 && (
+              <fieldset className="mt-4">
+                <legend className="sr-only">Resume to score</legend>
+                <div className="grid gap-3 md:grid-cols-2">
+                  {list.map((r) => {
+                    const isSel = selected?.id === r.id;
+                    return (
+                      <div
+                        key={r.id}
+                        className={cn(
+                          "rounded-lg border p-3 transition-colors focus-within:ring-2 focus-within:ring-ring",
+                          isSel ? "border-primary bg-accent" : "border-border",
+                        )}
+                      >
+                        <label className="flex cursor-pointer items-start gap-3">
+                          <input
+                            type="radio"
+                            name="score-resume"
+                            className="mt-1 accent-primary"
+                            checked={isSel}
+                            onChange={() => setSelectedId(r.id)}
+                          />
+                          <span className="min-w-0 flex-1">
+                            <span className="flex items-center gap-2">
+                              <span className="truncate font-medium">{r.name}</span>
+                              {r.active && <Badge variant="accent">In use</Badge>}
+                            </span>
+                            <span className="block text-xs text-muted-foreground">
+                              {r.chars.toLocaleString()} characters · {r.extractedSkills.length} skill{r.extractedSkills.length === 1 ? "" : "s"} · added {timeAgo(r.createdAt)}
+                            </span>
+                            <span className="mt-1 block text-xs">
+                              {r.lastScore ? (
+                                r.lastScore.score !== null ? (
+                                  <>
+                                    Scored <strong>{r.lastScore.score}</strong> for {r.scoreRole} · {timeAgo(r.scoredAt)}
+                                  </>
+                                ) : (
+                                  <>Not enough postings for {r.scoreRole}</>
+                                )
+                              ) : (
+                                <span className="text-muted-foreground">Not scored yet</span>
+                              )}
+                            </span>
+                          </span>
+                          {r.lastScore && r.lastScore.score !== null && (
+                            <ScoreRing score={r.lastScore.score} size={44} label={`${r.name} score`} />
+                          )}
+                        </label>
+                        <div className="mt-2 flex justify-end">
+                          <Button
+                            size="sm"
+                            variant={confirmDelete === r.id ? "destructive" : "ghost"}
+                            onClick={() => onDelete(r)}
+                            onBlur={() => setConfirmDelete((c) => (c === r.id ? null : c))}
+                            disabled={remove.isPending}
+                            aria-label={confirmDelete === r.id ? `Confirm delete ${r.name}` : `Delete ${r.name}`}
+                          >
+                            <Trash2 className="h-4 w-4" aria-hidden="true" />
+                            {confirmDelete === r.id ? "Confirm delete" : "Delete"}
+                          </Button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </fieldset>
             )}
+            <div className="mt-4">
+              <ResumeUpload
+                compact={list.length > 0}
+                disabled={list.length >= limit}
+                disabledReason={`You have ${limit} saved resumes. Delete one to upload another.`}
+                onUploaded={(d) => {
+                  setSelectedId(d.resume.id);
+                  scoreResume.reset();
+                }}
+                label={list.length > 0 ? "Add another resume (PDF)" : undefined}
+              />
+            </div>
           </>
         )}
       </Card>
@@ -213,36 +249,100 @@ export function ResumeView() {
             </div>
           </div>
         )}
-        <div className="mt-4 flex flex-col gap-2 sm:flex-row">
-          <div className="flex-1">
-            <label htmlFor="resume-role" className="sr-only">
-              Role
-            </label>
-            <Input
-              id="resume-role"
-              value={roleInput}
-              maxLength={80}
-              placeholder={prefRoles[0] ? `Or type any role, e.g. ${prefRoles[0]}` : "Type a role, e.g. Backend Engineer"}
-              onChange={(e) => setRoleInput(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && onScore()}
-            />
-          </div>
-          <Button onClick={onScore} disabled={!hasResume || !role || scoreResume.isPending}>
-            {scoreResume.isPending ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Gauge className="h-4 w-4" aria-hidden="true" />}
-            {scoreResume.isPending ? "Scoring…" : "Score my resume"}
-          </Button>
+        <div className="mt-4">
+          <label htmlFor="resume-role" className="sr-only">
+            Role
+          </label>
+          <Input
+            id="resume-role"
+            value={roleInput}
+            maxLength={80}
+            placeholder={prefRoles[0] ? `Or type any role, e.g. ${prefRoles[0]}` : "Type a role, e.g. Backend Engineer"}
+            onChange={(e) => setRoleInput(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && onScore()}
+          />
         </div>
-        {!hasResume && !profile.isPending && (
-          <p className="mt-2 text-sm text-muted-foreground">Upload a resume first.</p>
-        )}
+        <div className="mt-3 flex flex-wrap gap-2">
+          <Button onClick={onScore} disabled={!selected || !role || busy}>
+            {scoreResume.isPending && !scoringAll ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Gauge className="h-4 w-4" aria-hidden="true" />}
+            {selected ? `Score “${selected.name}”` : "Score my resume"}
+          </Button>
+          {list.length > 1 && (
+            <Button variant="outline" onClick={onScoreAll} disabled={!role || busy}>
+              {scoringAll && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+              {scoringAll ? `Scoring ${scoringAll.done + 1} of ${scoringAll.total}…` : `Score all ${list.length} and compare`}
+            </Button>
+          )}
+        </div>
+        {list.length === 0 && !resumes.isPending && <p className="mt-2 text-sm text-muted-foreground">Upload a resume first.</p>}
       </Card>
 
-      {scoreResume.data && (
+      {scored.length >= 2 && <CompareTable resumes={scored} selectedId={selected?.id ?? null} onSelect={setSelectedId} />}
+
+      {shown && selected && (
         <div ref={resultRef} tabIndex={-1} className="space-y-4 focus:outline-none" aria-label="Resume score results">
-          <ResumeResults data={scoreResume.data} />
+          <p className="text-sm text-muted-foreground">
+            Results for <strong className="text-foreground">{selected.name}</strong>
+            {selected.scoredAt ? `, saved ${timeAgo(selected.scoredAt)}` : ""}. Re-score to refresh them against today&apos;s postings.
+          </p>
+          <ResumeResults data={shown} />
         </div>
       )}
     </div>
+  );
+}
+
+/** Side-by-side saved scores; a row is the resume's latest score (roles can differ, so the role is shown). */
+function CompareTable({
+  resumes,
+  selectedId,
+  onSelect,
+}: {
+  resumes: SavedResume[];
+  selectedId: number | null;
+  onSelect: (id: number) => void;
+}) {
+  const best = Math.max(...resumes.map((r) => r.lastScore?.score ?? -1));
+  return (
+    <Card className="p-5">
+      <h2 className="text-base font-semibold">Compare your resumes</h2>
+      <p className="mt-1 text-sm text-muted-foreground">Latest saved score of each resume. Scores are comparable when the role is the same.</p>
+      <div className="mt-4 overflow-x-auto">
+        <table className="w-full min-w-[34rem] text-sm">
+          <thead>
+            <tr className="border-b border-border text-left text-xs text-muted-foreground">
+              <th scope="col" className="py-2 pr-3 font-medium">Resume</th>
+              <th scope="col" className="py-2 pr-3 font-medium">Role</th>
+              <th scope="col" className="py-2 pr-3 text-right font-medium">Score</th>
+              <th scope="col" className="py-2 pr-3 text-right font-medium">Skills /70</th>
+              <th scope="col" className="py-2 pr-3 text-right font-medium">Wording /15</th>
+              <th scope="col" className="py-2 text-right font-medium">Structure /15</th>
+            </tr>
+          </thead>
+          <tbody>
+            {resumes.map((r) => {
+              const s = r.lastScore as ResumeScoreData;
+              const top = s.score !== null && s.score === best;
+              return (
+                <tr key={r.id} className={cn("border-b border-border last:border-0", selectedId === r.id && "bg-muted")}>
+                  <th scope="row" className="py-2 pr-3 text-left font-medium">
+                    <button type="button" className="text-left underline-offset-4 hover:underline" onClick={() => onSelect(r.id)}>
+                      {r.name}
+                    </button>
+                    {top && <Badge variant="success" className="ml-2">Best</Badge>}
+                  </th>
+                  <td className="py-2 pr-3">{r.scoreRole}</td>
+                  <td className="py-2 pr-3 text-right font-semibold tabular-nums">{s.score ?? "–"}</td>
+                  <td className="py-2 pr-3 text-right tabular-nums">{s.breakdown.skills ?? "–"}</td>
+                  <td className="py-2 pr-3 text-right tabular-nums">{s.breakdown.roleWording}</td>
+                  <td className="py-2 text-right tabular-nums">{s.breakdown.structure}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </Card>
   );
 }
 

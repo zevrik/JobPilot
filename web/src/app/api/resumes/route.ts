@@ -1,24 +1,26 @@
 import { NextResponse } from "next/server";
-import { z } from "zod";
 
 import { BadRequestError, handleApiError, jsonError } from "@/server/api-response";
 import { requireUser } from "@/server/auth";
-import { query } from "@/server/db";
 import { LlmBudgetError } from "@/server/llm/budget";
 import { findSkillsInText } from "@/server/llm/skills-taxonomy";
 import { extractSkills } from "@/server/llm/tasks";
 import { extractResumePdf, MAX_PDF_BYTES, ResumeFileError } from "@/server/resume/pdf";
+import { createResume, listResumes, RESUME_LIMIT, ResumeLimitError } from "@/server/resumes";
 
-const ProfileRowSchema = z.object({
-  resume_text: z.string().nullable(),
-  skills: z.array(z.string()),
-  updated_at: z.coerce.date(),
-});
+/** The user's saved resumes (up to 4), with skills and the last saved score of each. */
+export async function GET(request: Request): Promise<NextResponse> {
+  try {
+    const user = await requireUser(request);
+    return NextResponse.json({ data: { resumes: await listResumes(user.id), limit: RESUME_LIMIT } });
+  } catch (err) {
+    return handleApiError(err, "Failed to load resumes");
+  }
+}
 
 /**
- * Upload a resume PDF (multipart field "file"). The text is extracted on the server, skills are found with
- * Gemini (cached; rule-based if the AI budget is used up), and both replace the saved resume text and skills.
- * The PDF itself is not stored.
+ * Upload a resume PDF (multipart field "file") as a new saved resume. The text is extracted on the server and
+ * skills are found with Gemini (cached; rule-based if the AI budget is used up). The PDF itself is not stored.
  */
 export async function POST(request: Request): Promise<NextResponse> {
   try {
@@ -60,34 +62,11 @@ export async function POST(request: Request): Promise<NextResponse> {
           : "AI skill extraction is unavailable; skills were found with JobPilot's skill list instead.";
     }
 
-    const rows = await query(
-      `
-      INSERT INTO user_profiles (user_id, resume_text, skills, updated_at)
-      VALUES ($1::uuid, $2, $3::text[], now())
-      ON CONFLICT (user_id) DO UPDATE SET
-        resume_text = EXCLUDED.resume_text,
-        skills = EXCLUDED.skills,
-        updated_at = now()
-      RETURNING resume_text, skills, updated_at;
-      `,
-      [user.id, text, skills],
-      ProfileRowSchema,
-    );
-    const saved = rows[0];
-
-    return NextResponse.json({
-      data: {
-        resumeText: saved?.resume_text ?? text,
-        skills: saved?.skills ?? skills,
-        other,
-        updatedAt: saved?.updated_at.toISOString() ?? null,
-        pages,
-        fileName: file.name.slice(0, 200),
-        notice,
-      },
-    });
+    const name = file.name.replace(/\.pdf$/i, "").trim() || "Resume";
+    const resume = await createResume(user.id, { name, text, skills });
+    return NextResponse.json({ data: { resume, pages, other, notice } }, { status: 201 });
   } catch (err) {
-    if (err instanceof ResumeFileError) {
+    if (err instanceof ResumeFileError || err instanceof ResumeLimitError) {
       return jsonError(err.code, err.message, err.status);
     }
     return handleApiError(err, "Failed to read the resume");

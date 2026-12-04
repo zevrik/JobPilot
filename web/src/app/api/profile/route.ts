@@ -5,6 +5,7 @@ import { handleApiError, parseBody } from "@/server/api-response";
 import { requireUser } from "@/server/auth";
 import { query } from "@/server/db";
 import { extractSkills } from "@/server/llm/tasks";
+import { syncActiveResumeFromProfile } from "@/server/resumes";
 
 const PutProfileBodySchema = z.object({
   resumeText: z.string().max(20_000).optional(),
@@ -74,6 +75,13 @@ export async function PUT(request: Request): Promise<NextResponse> {
       ],
       ProfileRowSchema,
     );
+
+    // Keep the active saved resume in step with edits made here.
+    await syncActiveResumeFromProfile(query, user.id, {
+      resumeText: body.resumeText,
+      skills: body.skills ?? (body.resumeText && body.extract ? skills : undefined),
+      extracted: !body.skills && Boolean(body.resumeText && body.extract),
+    });
 
     const saved = rows[0];
     return NextResponse.json({

@@ -21,7 +21,8 @@ export interface RankableJob {
 }
 
 export interface FilterOptions {
-  hideStale?: boolean;
+  /** Also rank jobs the pipeline marked stale (posted more than 60 days ago but still listed). */
+  includeStale?: boolean;
   hideRepost?: boolean;
 }
 
@@ -51,12 +52,33 @@ function normalizeText(value: string): string {
   return value.trim().toLowerCase().replace(/\s+/g, " ");
 }
 
+/** Token split shared with candidate selection (SQL uses the same character class). */
+export const TITLE_TOKEN_SPLIT = "[^a-z0-9+.#-]+";
+
 function tokenize(value: string): Set<string> {
   const parts = value
     .toLowerCase()
-    .split(/[^a-z0-9+.#-]+/)
+    .split(new RegExp(TITLE_TOKEN_SPLIT))
     .filter((token) => token.length > 0);
   return new Set(parts);
+}
+
+/**
+ * Terms used to choose which jobs are worth scoring when there are more candidates than the cap:
+ * role words (matched as whole title tokens, like scoreRoleMatch) and skills (matched like scoreSkillOverlap).
+ */
+export function candidatePriorityTerms(
+  preferences: ParsedPreferences,
+  userSkills: string[],
+): { roleTokens: string[]; skills: string[] } {
+  const roleTokens = new Set<string>();
+  for (const role of preferences.roles) for (const token of tokenize(role)) roleTokens.add(token);
+  const skills = new Set<string>();
+  for (const skill of [...preferences.must_have_skills, ...preferences.nice_to_have_skills, ...userSkills]) {
+    const norm = normalizeText(skill);
+    if (norm) skills.add(norm);
+  }
+  return { roleTokens: [...roleTokens].sort(), skills: [...skills].sort() };
 }
 
 /** Minimum whole-word mentions in the description before an industry term counts as the job's industry. */
@@ -118,17 +140,11 @@ export function evaluateHardFilters(
   preferences: ParsedPreferences,
   options: FilterOptions = {},
 ): HardFilterResult {
-  if (job.status !== "active") {
+  const allowedStale = job.status === "stale" && options.includeStale === true;
+  if (job.status !== "active" && !allowedStale) {
     return {
       filteredOut: true,
       filterReason: `Job is ${job.status}`,
-    };
-  }
-
-  if (options.hideStale && job.flags.includes("stale")) {
-    return {
-      filteredOut: true,
-      filterReason: "Flagged as stale",
     };
   }
 

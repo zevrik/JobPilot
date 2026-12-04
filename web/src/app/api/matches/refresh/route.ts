@@ -7,13 +7,13 @@ import { refreshMatchesForUser } from "@/server/matches/refresh";
 
 const RefreshBodySchema = z
   .object({
-    hideStale: z.boolean().optional().default(false),
+    includeStale: z.boolean().optional().default(false),
     hideRepost: z.boolean().optional().default(false),
   })
   .optional()
-  .default({ hideStale: false, hideRepost: false });
+  .default({ includeStale: false, hideRepost: false });
 
-/** Re-score recent active jobs (last 7 days, max 2,000) and explain the top 3 matches. */
+/** Re-score recent jobs (seen in the last 7 days, the 2,000 most relevant) and explain the top 3 matches. */
 export async function POST(request: Request): Promise<NextResponse> {
   try {
     const user = await requireUser(request);

@@ -51,7 +51,8 @@
   --secondary-foreground: #f8fafc;
   --accent: #1e1b4b;
   --accent-foreground: #a5b4fc;
-  --destructive: #ef4444;
+  /* White on this red is 4.83:1 (the brighter #ef4444 was 3.76:1). */
+  --destructive: #dc2626;
   --destructive-foreground: #ffffff;
   --ring: #818cf8;
   --success: #6ee7b7;

@@ -72,6 +72,16 @@ function getAdminAuth(): Auth {
   return getAuth(getFirebaseAdminApp());
 }
 
+/** Delete a Firebase Auth user (account deletion). A user that no longer exists counts as deleted. */
+export async function deleteFirebaseUser(firebaseUid: string): Promise<void> {
+  try {
+    await getAdminAuth().deleteUser(firebaseUid);
+  } catch (err) {
+    const code = (err as { code?: string } | null)?.code;
+    if (code !== "auth/user-not-found") throw err;
+  }
+}
+
 /**
  * Verify the Bearer Firebase ID token on a request, upsert the user in PostgreSQL,
  * and return the server-authenticated user record.

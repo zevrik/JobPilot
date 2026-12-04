@@ -272,18 +272,18 @@ export function writeResumeRole(role: string): void {
 const FILTER_OPTIONS_KEY = "jobpilot.filterOptions";
 
 export interface FilterOptions {
-  hideStale: boolean;
+  includeStale: boolean;
   hideRepost: boolean;
 }
 
-/** Read the user's "hide stale / repost" choices (stored per browser). */
+/** Read the user's "include older postings / hide reposts" choices (stored per browser). */
 export function readFilterOptions(): FilterOptions {
-  if (typeof window === "undefined") return { hideStale: false, hideRepost: false };
+  if (typeof window === "undefined") return { includeStale: false, hideRepost: false };
   try {
     const raw = JSON.parse(window.localStorage.getItem(FILTER_OPTIONS_KEY) ?? "{}") as Partial<FilterOptions>;
-    return { hideStale: raw.hideStale === true, hideRepost: raw.hideRepost === true };
+    return { includeStale: raw.includeStale === true, hideRepost: raw.hideRepost === true };
   } catch {
-    return { hideStale: false, hideRepost: false };
+    return { includeStale: false, hideRepost: false };
   }
 }
 
@@ -333,5 +333,34 @@ export function useExplainMatch() {
       qc.setQueryData<MatchItem>(queryKeys.match(id), (old) => (old ? patch(old) : old));
     },
     onError: onError("Could not explain this match"),
+  });
+}
+
+/** Download everything JobPilot stores for the signed-in user as a JSON file. */
+export async function downloadMyData(): Promise<void> {
+  const res = await fetchWithAuth("/api/me/export");
+  if (!res.ok) {
+    await parseResponse<never>(res);
+    return;
+  }
+  const blob = await res.blob();
+  const name = /filename="([^"]+)"/.exec(res.headers.get("content-disposition") ?? "")?.[1] ?? "jobpilot-data.json";
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+/** Permanently delete the signed-in user's account and data (the caller signs out afterwards). */
+export function useDeleteAccount() {
+  const onError = useErrorToast();
+  return useMutation({
+    mutationFn: () =>
+      apiFetch<{ deleted: true }>("/api/me", { method: "DELETE", body: JSON.stringify({ confirm: "DELETE" }) }),
+    onError: onError("Could not delete your account"),
   });
 }

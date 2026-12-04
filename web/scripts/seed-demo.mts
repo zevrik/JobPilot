@@ -52,7 +52,7 @@ async function main() {
     z.looseObject({}),
   );
 
-  const result = await refreshMatchesForUser(userId, { hideStale: false, hideRepost: false });
+  const result = await refreshMatchesForUser(userId, { includeStale: false, hideRepost: false });
   console.info("[demo-seed]", JSON.stringify(result));
 }
 

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { ParsedPreferences } from "@/server/llm/schemas";
 import {
+  candidatePriorityTerms,
   countIndustryMentions,
   evaluateHardFilters,
   rankJob,
@@ -133,9 +134,7 @@ describe("hard filters", () => {
     ).toContain("repost");
 
     expect(
-      evaluateHardFilters(makeJob({ flags: ["stale"] }), BASE_PREFS, {
-        hideStale: true,
-      }).filterReason,
+      evaluateHardFilters(makeJob({ status: "stale", flags: ["stale"] }), BASE_PREFS).filterReason,
     ).toContain("stale");
   });
 });
@@ -251,15 +250,37 @@ describe("hard filters, one rule at a time", () => {
     });
   });
 
-  it("filters stale or repost flags only when the user chose to hide them", () => {
-    const flagged = makeJob({ flags: ["stale", "repost"] });
+  it("filters reposts only when the user chose to hide them", () => {
+    const flagged = makeJob({ flags: ["repost"] });
     expect(evaluateHardFilters(flagged, BASE_PREFS).filteredOut).toBe(false);
-    expect(evaluateHardFilters(flagged, BASE_PREFS, { hideStale: true }).filterReason).toBe(
-      "Flagged as stale",
-    );
     expect(evaluateHardFilters(flagged, BASE_PREFS, { hideRepost: true }).filterReason).toBe(
       "Flagged as repost",
     );
+  });
+
+  it("ranks stale jobs only when the user includes older postings", () => {
+    const stale = makeJob({ status: "stale", flags: ["stale"] });
+    expect(evaluateHardFilters(stale, BASE_PREFS)).toEqual({ filteredOut: true, filterReason: "Job is stale" });
+    expect(evaluateHardFilters(stale, BASE_PREFS, { includeStale: true })).toEqual({
+      filteredOut: false,
+      filterReason: null,
+    });
+    // Including older postings never lets duplicates or closed jobs through.
+    expect(evaluateHardFilters(makeJob({ status: "duplicate" }), BASE_PREFS, { includeStale: true }).filteredOut).toBe(true);
+    expect(evaluateHardFilters(makeJob({ status: "closed" }), BASE_PREFS, { includeStale: true }).filteredOut).toBe(true);
+  });
+
+  it("builds candidate priority terms like the scorer tokenizes them", () => {
+    const terms = candidatePriorityTerms(
+      { ...BASE_PREFS, roles: ["Senior Backend Engineer", "backend  engineer"], must_have_skills: ["Python "], nice_to_have_skills: ["Node.js"] },
+      ["PostgreSQL", "python"],
+    );
+    expect(terms.roleTokens).toEqual(["backend", "engineer", "senior"]);
+    expect(terms.skills).toEqual(["node.js", "postgresql", "python"]);
+    expect(candidatePriorityTerms({ ...BASE_PREFS, roles: ["C++ Developer"], must_have_skills: [], nice_to_have_skills: [] }, []).roleTokens).toEqual([
+      "c++",
+      "developer",
+    ]);
   });
 
   it("filters every non-active status", () => {

@@ -7,15 +7,20 @@ import { LlmBudgetError } from "@/server/llm/budget";
 import { ParsedPreferencesSchema } from "@/server/llm/schemas";
 import { buildFallbackExplanation, explainMatch } from "@/server/llm/tasks";
 import {
+  candidatePriorityTerms,
   industryTermPatternSource,
   normalizeIndustryTerm,
   rankJob,
+  TITLE_TOKEN_SPLIT,
 } from "@/server/ranking/score";
 
 export interface RefreshOptions {
-  hideStale: boolean;
+  includeStale: boolean;
   hideRepost: boolean;
 }
+
+/** Most jobs scored per refresh (each one becomes a matches row for the user). */
+export const MAX_CANDIDATES = 2000;
 
 export interface RefreshResult {
   candidates: number;
@@ -64,7 +69,10 @@ const TopMatchRowSchema = z.object({
 });
 
 /**
- * Re-score recent active jobs (last 7 days, max 2,000) for one user and explain the top 3 matches.
+ * Re-score recent jobs (seen in the last 7 days, max 2,000) for one user and explain the top 3 matches.
+ * When more jobs qualify than the cap, the most relevant are kept: jobs matching the work mode first, then
+ * most target-role words in the title, then most of the user's skills, then newest. (Ordering by last_seen_at alone was arbitrary: the nightly
+ * run stamps every listed job at once, so most new and on-target postings were never scored.)
  * Shared by POST /api/matches/refresh and the demo seed script.
  */
 export async function refreshMatchesForUser(userId: string, options: RefreshOptions): Promise<RefreshResult> {
@@ -90,6 +98,8 @@ export async function refreshMatchesForUser(userId: string, options: RefreshOpti
     ...new Set(preferences.excluded_industries.map(normalizeIndustryTerm).filter(Boolean)),
   ];
   const industryPatterns = industryTerms.map(industryTermPatternSource);
+  const priority = candidatePriorityTerms(preferences, userSkills);
+  const statuses = options.includeStale ? ["active", "stale"] : ["active"];
 
   const candidates = await query(
     `
@@ -128,13 +138,39 @@ export async function refreshMatchesForUser(userId: string, options: RefreshOpti
     FROM jobs j
     JOIN companies c ON c.id = j.company_id
     LEFT JOIN job_flags jf ON jf.job_id = j.id
-    WHERE j.status = 'active'
+    WHERE j.status = ANY($5::text[])
       AND j.last_seen_at >= now() - interval '7 days'
     GROUP BY j.id, c.name
-    ORDER BY j.last_seen_at DESC
-    LIMIT 2000;
+    ORDER BY
+      -- Jobs that pass the work-mode hard filter first, so the cap is not spent on jobs that would be filtered out.
+      CASE $7::text
+        WHEN 'remote' THEN j.is_remote
+        WHEN 'onsite' THEN NOT j.is_remote
+        ELSE true
+      END DESC,
+      cardinality(ARRAY(
+        SELECT unnest($3::text[])
+        INTERSECT
+        SELECT unnest(regexp_split_to_array(lower(j.title), $6::text))
+      )) DESC,
+      cardinality(ARRAY(
+        SELECT unnest($4::text[])
+        INTERSECT
+        SELECT lower(btrim(s)) FROM unnest(j.skills) AS s
+      )) DESC,
+      COALESCE(j.posted_at, j.first_seen_at) DESC,
+      j.id DESC
+    LIMIT ${MAX_CANDIDATES};
     `,
-    [industryTerms, industryPatterns],
+    [
+      industryTerms,
+      industryPatterns,
+      priority.roleTokens,
+      priority.skills,
+      statuses,
+      TITLE_TOKEN_SPLIT,
+      preferences.work_mode ?? "any",
+    ],
     CandidateJobRowSchema,
   );
 

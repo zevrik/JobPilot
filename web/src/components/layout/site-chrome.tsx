@@ -1,8 +1,8 @@
 "use client";
 
-import { Compass } from "lucide-react";
 import Link from "next/link";
 
+import { LogoMark } from "@/components/layout/logo-mark";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
 import { useAuth } from "@/components/providers/auth-provider";
 import { Button } from "@/components/ui/button";
@@ -14,11 +14,11 @@ export const secondaryLink =
 
 export function Logo() {
   return (
-    <Link href="/" className="flex items-center gap-2 rounded text-base font-semibold tracking-tight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-      <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-        <Compass className="h-4 w-4" aria-hidden="true" />
+    <Link href="/" className="flex items-center gap-2 rounded text-lg font-extrabold tracking-tight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+      <LogoMark className="h-8 w-8" />
+      <span>
+        Job<span className="text-primary">Pilot</span>
       </span>
-      JobPilot
     </Link>
   );
 }

@@ -1,4 +1,9 @@
-# JobPilot
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/jobpilot-logo-dark.svg">
+    <img alt="JobPilot" src="docs/brand/jobpilot-logo-light.svg" width="300">
+  </picture>
+</h1>
 
 **Job matching that shows its work:** a nightly Python pipeline pulls public job boards into PostgreSQL, removes
 duplicates and flags stale postings, and a Next.js app ranks the jobs against what you describe in plain English,
@@ -192,6 +197,7 @@ JobPilot/
   docs/
     agent/            CODING_STANDARDS, GIT_POLICY, SECURITY, WORKFLOW, VERIFICATION, PHASE_TRACKER
     architecture.md   adr/   METRICS.md   lighthouse.md   interview-notes.md   demo.gif
+    brand/            logo (light/dark SVG) and mark
   .github/            workflows/ (ci, pipeline-nightly, docker-publish)  dependabot.yml  pull_request_template.md
   db/                 migrations/  migrate.mjs
   shared/             skills.json

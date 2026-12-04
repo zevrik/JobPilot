@@ -8,7 +8,7 @@ with Gemini explaining the top matches.
 
 ![Ranked matches with a score, skills and an AI summary for each job](web/public/product-matches.png)
 
-![60-second walkthrough: preferences, ranked matches, the job drawer, Filtered out and the pipeline page](docs/demo.gif)
+![68-second walkthrough: landing page, plain-English preferences parsed by Gemini, ranked matches with AI summaries, the job drawer with skill gaps, Filtered out and the pipeline page](docs/demo.gif)
 
 Measured numbers (jobs ingested, duplicates removed, cache hit rate, test counts, Lighthouse) are in
 [docs/METRICS.md](docs/METRICS.md), each with the date it was measured. Contributors and AI agents: read

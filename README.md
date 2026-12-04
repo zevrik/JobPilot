@@ -4,7 +4,7 @@
 duplicates and flags stale postings, and a Next.js app ranks the jobs against what you describe in plain English,
 with Gemini explaining the top matches.
 
-**Live:** https://job-pilot-lovat-delta.vercel.app · **No sign-in demo:** https://job-pilot-lovat-delta.vercel.app/demo
+**Live:** https://jobpilot.nisargvekariya.me · **No sign-in demo:** https://jobpilot.nisargvekariya.me/demo
 
 ![Ranked matches with a score, skills and an AI summary for each job](web/public/product-matches.png)
 

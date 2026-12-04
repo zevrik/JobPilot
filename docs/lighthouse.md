@@ -28,6 +28,8 @@ Production deployment on Vercel, with the Phase 8 security headers (CSP and othe
 - URL: `https://job-pilot-lovat-delta.vercel.app/`
 - Lighthouse 13.7.0, Chrome (headless), default throttling (Vercel edge bom1, functions in iad1)
 - Command: `npx lighthouse@13 https://job-pilot-lovat-delta.vercel.app/ [--preset=desktop]`
+- The site has since moved to the custom domain https://jobpilot.nisargvekariya.me, which serves the same Vercel deployment;
+  this run was measured on the `vercel.app` URL above.
 
 | Preset | Performance | Accessibility | Best practices | SEO | FCP | LCP | TBT | CLS | Speed Index |
 |---|---|---|---|---|---|---|---|---|---|

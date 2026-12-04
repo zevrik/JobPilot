@@ -131,6 +131,7 @@ model `mock`), so no production traffic has reached Gemini yet. Re-measure after
 | Measure | Value | Measured |
 |---|---|---|
 | `/api/health` | HTTP 200 `{"status":"ok","db":"ok","lastRunAt":...}` | 2026-12-03 |
+| Custom domain | https://jobpilot.nisargvekariya.me: `/`, `/demo`, `/api/health` HTTP 200; listed as a Firebase Auth authorized domain. The earlier `job-pilot-lovat-delta.vercel.app` URL serves the same deployment, and the rows below were measured there | 2026-12-04 |
 | Lighthouse, deployed landing page (mobile) | Performance 99, Accessibility 100, Best practices 100, SEO 100 | 2026-12-03 22:55 UTC ([lighthouse.md](lighthouse.md) Run 2) |
 | Lighthouse, deployed landing page (desktop) | 100 / 100 / 100 / 100 | same |
 | Page checks, signed in | 36 of 36 page × viewport checks (9 pages at 360, 768, 1280 px + 1280 dark) with 0 console errors, 0 axe WCAG 2.1 AA violations, 0 horizontal overflow | 2026-12-03 |
@@ -142,7 +143,7 @@ model `mock`), so no production traffic has reached Gemini yet. Re-measure after
 
 Use only these lines; each number is in a table above.
 
-**JobPilot — AI job-matching platform** · https://job-pilot-lovat-delta.vercel.app · github.com/zevrik/JobPilot
+**JobPilot — AI job-matching platform** · https://jobpilot.nisargvekariya.me · github.com/zevrik/JobPilot
 
 - Built a full-stack job-matching platform (Next.js, TypeScript, PostgreSQL) deployed on Vercel, with Google sign-in
   through Firebase, ranked job cards, filtered-out reasons and a public demo.

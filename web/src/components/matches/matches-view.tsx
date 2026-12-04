@@ -2,12 +2,14 @@
 
 import { BriefcaseBusiness, RefreshCw, SlidersHorizontal } from "lucide-react";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useMemo, useState, type ReactNode } from "react";
 
 import { CardListSkeleton, EmptyState, ErrorState, PageHeader } from "@/components/layout/page-parts";
 import { JobDrawer } from "@/components/matches/job-drawer";
 import { MatchCard } from "@/components/matches/match-card";
 import { Button } from "@/components/ui/button";
+import { Pagination } from "@/components/ui/pagination";
 import { useToast } from "@/components/ui/toast";
 import {
   useExplainMatch,
@@ -20,6 +22,13 @@ import {
 } from "@/lib/api-client";
 import type { MatchItem } from "@/lib/api-types";
 import { targetSkillSet } from "@/lib/format";
+import { clampPage, MATCHES_PAGE_SIZE, pageCount, parsePage } from "@/lib/pagination";
+
+/** Reads `?page=` (useSearchParams needs its own Suspense boundary in the App Router). */
+function WithRequestedPage({ children }: { children: (page: number) => ReactNode }) {
+  const searchParams = useSearchParams();
+  return children(parsePage(searchParams.get("page")));
+}
 
 const linkButton =
   "inline-flex h-10 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2";
@@ -50,14 +59,21 @@ export function MatchesView() {
 
   const hasPreferences = (preferences.data?.version ?? 0) > 0;
 
+  const router = useRouter();
+  const pathname = usePathname();
+  const hrefFor = (page: number) => (page <= 1 ? pathname : `${pathname}?page=${page}`);
+
   const onRefresh = () =>
     refresh.mutate(undefined, {
-      onSuccess: (r) =>
+      onSuccess: (r) => {
         toast({
           kind: r.budgetNotice ? "info" : "success",
           title: `Ranked ${r.candidates.toLocaleString()} jobs: ${r.matched} matches, ${r.filteredOut} filtered out`,
           description: r.budgetNotice ?? undefined,
-        }),
+        });
+        // A fresh ranking starts from the top.
+        router.replace(hrefFor(1), { scroll: false });
+      },
     });
 
   const onSave = (m: MatchItem) =>
@@ -76,6 +92,40 @@ export function MatchesView() {
         if (r.fallback) toast({ kind: "info", title: "Showing rule-based analysis", description: r.notice ?? undefined });
       },
     });
+
+  const totalPages = pageCount(visible.length, MATCHES_PAGE_SIZE);
+  const renderPage = (requested: number) => {
+    const page = clampPage(requested, totalPages);
+    const start = (page - 1) * MATCHES_PAGE_SIZE;
+    const items = visible.slice(start, start + MATCHES_PAGE_SIZE);
+    return (
+      <>
+        <p className="mb-3 text-sm text-muted-foreground" aria-live="polite">
+          Showing {start + 1}–{start + items.length} of {visible.length.toLocaleString()} matches
+        </p>
+        <ol className="space-y-3" aria-label="Ranked matches" start={start + 1}>
+          {items.map((m, i) => (
+            <li key={m.id}>
+              <MatchCard
+                match={m}
+                rank={start + i + 1}
+                targets={targets}
+                actions={{
+                  onOpen: (x) => setOpenId(x.id),
+                  onSave,
+                  onDismiss,
+                  onExplain,
+                  explainingId: explain.isPending ? explain.variables : null,
+                  busyId: update.isPending ? update.variables?.id : null,
+                }}
+              />
+            </li>
+          ))}
+        </ol>
+        <Pagination className="mt-6" page={page} totalPages={totalPages} hrefFor={hrefFor} label="Matches pages" />
+      </>
+    );
+  };
 
   const header = (
     <PageHeader
@@ -135,25 +185,9 @@ export function MatchesView() {
           }
         />
       ) : (
-        <ol className="space-y-3" aria-label="Ranked matches">
-          {visible.map((m, i) => (
-            <li key={m.id}>
-              <MatchCard
-                match={m}
-                rank={i + 1}
-                targets={targets}
-                actions={{
-                  onOpen: (x) => setOpenId(x.id),
-                  onSave,
-                  onDismiss,
-                  onExplain,
-                  explainingId: explain.isPending ? explain.variables : null,
-                  busyId: update.isPending ? update.variables?.id : null,
-                }}
-              />
-            </li>
-          ))}
-        </ol>
+        <Suspense fallback={renderPage(1)}>
+          <WithRequestedPage>{renderPage}</WithRequestedPage>
+        </Suspense>
       )}
 
       <JobDrawer

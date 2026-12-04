@@ -50,6 +50,7 @@ Status values: `[ ] not started` -> `[~] in progress` -> `[x] done (agent)` -> h
 | 2026-12-04 | firebase-admin pinned to ^13.10.0 (not 14) | 14.x pulls jwks-rsa 4, which require()s ESM-only jose 6; Vercel's function runtime rejects require(esm) (ERR_REQUIRE_ESM), so every authenticated route crashed. 13.x uses jwks-rsa 3 / jose 4 (CJS); same APIs used here (cert, initializeApp, getAuth, verifyIdToken). Revisit when jwks-rsa or Vercel changes. |
 | 2026-12-04 | Production URL is now the custom domain https://jobpilot.nisargvekariya.me (README, METRICS resume entry); `job-pilot-lovat-delta.vercel.app` still serves the same deployment, so past measurements keep that URL | Human moved the domain; the new host returns 200 on `/`, `/demo`, `/api/health` and is a Firebase Auth authorized domain. No code change needed: the app has no hard-coded host, `metadataBase`, sitemap or host-specific CSP entry |
 | 2026-12-04 | Match list API omits `description_text`; the drawer loads it from `GET /api/matches/[id]` | The list is up to 250 cards; descriptions are only needed for the open job. |
+| 2026-12-04 | Matches page paginated client-side: 10 cards per page, page in the URL (`?page=N`, invalid -> 1, too high -> last page), ranks stay global (#11 starts page 2), Refresh returns to page 1 | Requested by the human after launch: the list showed up to 250 cards at once. The API already returns the full ranked list in one call (limit 250), so slicing on the client needs no API or DB change |
 
 ## Known issues / follow-ups
 Resolved in Phase 5 (kept for the record):

@@ -1,12 +1,13 @@
 "use client";
 
-import { BriefcaseBusiness, RefreshCw, SlidersHorizontal } from "lucide-react";
+import { BriefcaseBusiness, RefreshCw, SearchX, SlidersHorizontal } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useMemo, useState, type ReactNode } from "react";
+import { Suspense, useCallback, useMemo, useState } from "react";
 
 import { CardListSkeleton, EmptyState, ErrorState, PageHeader } from "@/components/layout/page-parts";
 import { JobDrawer } from "@/components/matches/job-drawer";
+import { MatchFiltersBar } from "@/components/matches/match-filters-bar";
 import { MatchCard } from "@/components/matches/match-card";
 import { ResumeRankingPanel } from "@/components/resume/resume-ranking-panel";
 import { Button } from "@/components/ui/button";
@@ -23,21 +24,31 @@ import {
 } from "@/lib/api-client";
 import type { MatchItem } from "@/lib/api-types";
 import { targetSkillSet } from "@/lib/format";
+import { DEFAULT_FILTERS, filtersToQuery, hasActiveFilters, parseFilters, type MatchFilters } from "@/lib/match-filters";
 import { clampPage, MATCHES_PAGE_SIZE, pageCount, parsePage } from "@/lib/pagination";
-
-/** Reads `?page=` (useSearchParams needs its own Suspense boundary in the App Router). */
-function WithRequestedPage({ children }: { children: (page: number) => ReactNode }) {
-  const searchParams = useSearchParams();
-  return children(parsePage(searchParams.get("page")));
-}
 
 const linkButton =
   "inline-flex h-10 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2";
 
-/** Ranked matches: refresh, cards with Save / Dismiss / Explain, and the job drawer. */
+/** Ranked matches: search and filters, refresh, cards with Save / Dismiss / Explain, and the job drawer. */
 export function MatchesView() {
+  // useSearchParams needs a Suspense boundary in the App Router.
+  return (
+    <Suspense fallback={<CardListSkeleton />}>
+      <MatchesViewInner />
+    </Suspense>
+  );
+}
+
+function MatchesViewInner() {
   const { toast } = useToast();
-  const matches = useMatches(false);
+  const searchParams = useSearchParams();
+  const paramsKey = searchParams.toString();
+  // Recomputed only when the URL changes, so the filter bar's debounce is not reset by unrelated renders.
+  const filters = useMemo(() => parseFilters(new URLSearchParams(paramsKey)), [paramsKey]);
+  const requestedPage = parsePage(searchParams.get("page"));
+  const filtering = hasActiveFilters(filters);
+  const matches = useMatches(false, filters);
   const preferences = usePreferences();
   const profile = useProfile();
   const refresh = useRefreshMatches();
@@ -62,7 +73,18 @@ export function MatchesView() {
 
   const router = useRouter();
   const pathname = usePathname();
-  const hrefFor = (page: number) => (page <= 1 ? pathname : `${pathname}?page=${page}`);
+  const hrefFor = (page: number, f: MatchFilters = filters) => {
+    const qs = filtersToQuery(f, page);
+    return qs ? `${pathname}?${qs}` : pathname;
+  };
+  // Changing a filter starts again from page 1.
+  const onFiltersChange = useCallback(
+    (next: MatchFilters) => {
+      const qs = filtersToQuery(next);
+      router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+    },
+    [router, pathname],
+  );
 
   const onRefresh = () =>
     refresh.mutate(undefined, {
@@ -102,7 +124,8 @@ export function MatchesView() {
     return (
       <>
         <p className="mb-3 text-sm text-muted-foreground" aria-live="polite">
-          Showing {start + 1}–{start + items.length} of {visible.length.toLocaleString()} matches
+          Showing {start + 1}–{start + items.length} of {visible.length.toLocaleString()}{" "}
+          {filtering ? "matches for these filters" : "matches"}
         </p>
         <ol className="space-y-3" aria-label="Ranked matches" start={start + 1}>
           {items.map((m, i) => (
@@ -174,22 +197,42 @@ export function MatchesView() {
             </Link>
           }
         />
-      ) : visible.length === 0 ? (
-        <EmptyState
-          icon={BriefcaseBusiness}
-          title="No ranked matches yet"
-          description="Run a refresh to rank today's jobs against your preferences. If everything is filtered out, check the Filtered out page to see why."
-          action={
-            <Button onClick={onRefresh} disabled={refresh.isPending}>
-              <RefreshCw className="h-4 w-4" aria-hidden="true" />
-              Refresh matches
-            </Button>
-          }
-        />
       ) : (
-        <Suspense fallback={renderPage(1)}>
-          <WithRequestedPage>{renderPage}</WithRequestedPage>
-        </Suspense>
+        <>
+          {(visible.length > 0 || filtering) && (
+            <MatchFiltersBar
+              filters={filters}
+              onChange={onFiltersChange}
+              searching={matches.isFetching && matches.isPlaceholderData}
+            />
+          )}
+          {visible.length === 0 && filtering ? (
+            <EmptyState
+              icon={SearchX}
+              title="No matches for these filters"
+              description="Try fewer words, another spelling, or a lower score. Search looks at job titles, companies, locations and skills."
+              action={
+                <Button variant="outline" onClick={() => onFiltersChange(DEFAULT_FILTERS)}>
+                  Clear filters
+                </Button>
+              }
+            />
+          ) : visible.length === 0 ? (
+            <EmptyState
+              icon={BriefcaseBusiness}
+              title="No ranked matches yet"
+              description="Run a refresh to rank today's jobs against your preferences. If everything is filtered out, check the Filtered out page to see why."
+              action={
+                <Button onClick={onRefresh} disabled={refresh.isPending}>
+                  <RefreshCw className="h-4 w-4" aria-hidden="true" />
+                  Refresh matches
+                </Button>
+              }
+            />
+          ) : (
+            renderPage(requestedPage)
+          )}
+        </>
       )}
 
       <JobDrawer

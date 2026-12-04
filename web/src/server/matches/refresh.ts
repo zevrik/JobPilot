@@ -4,7 +4,7 @@ import { z } from "zod";
 
 import { query, withTransaction } from "@/server/db";
 import { LlmBudgetError } from "@/server/llm/budget";
-import { ParsedPreferencesSchema } from "@/server/llm/schemas";
+import { ParsedPreferencesSchema, type ParsedPreferences } from "@/server/llm/schemas";
 import { buildFallbackExplanation, explainMatch } from "@/server/llm/tasks";
 import {
   candidatePriorityTerms,
@@ -12,6 +12,7 @@ import {
   normalizeIndustryTerm,
   rankJob,
   TITLE_TOKEN_SPLIT,
+  type RankableJob,
 } from "@/server/ranking/score";
 
 export interface RefreshOptions {
@@ -42,6 +43,7 @@ const CandidateJobRowSchema = z.object({
   seniority: z.string().nullable(),
   salary_min: z.coerce.number().int().nullable(),
   salary_max: z.coerce.number().int().nullable(),
+  currency: z.string().nullable(),
   industry_mentions: z.record(z.string(), z.coerce.number().int()),
   skills: z.array(z.string()),
   posted_at: z.coerce.date().nullable(),
@@ -68,29 +70,33 @@ const TopMatchRowSchema = z.object({
   explanation: z.unknown().nullable(),
 });
 
-/**
- * Re-score recent jobs (seen in the last 7 days, max 2,000) for one user and explain the top 3 matches.
- * When more jobs qualify than the cap, the most relevant are kept: jobs matching the work mode first, then
- * most target-role words in the title, then most of the user's skills, then newest. (Ordering by last_seen_at alone was arbitrary: the nightly
- * run stamps every listed job at once, so most new and on-target postings were never scored.)
- * Shared by POST /api/matches/refresh and the demo seed script.
- */
-export async function refreshMatchesForUser(userId: string, options: RefreshOptions): Promise<RefreshResult> {
+/** The user's parsed preferences and ranking skills (defaults when not set yet). */
+export async function loadRankingInputs(userId: string): Promise<{ preferences: ParsedPreferences; userSkills: string[] }> {
   const [prefRows, profileRows] = await Promise.all([
-    query(
-      "SELECT parsed FROM preferences WHERE user_id = $1::uuid;",
-      [userId],
-      PrefRowSchema,
-    ),
-    query(
-      "SELECT skills FROM user_profiles WHERE user_id = $1::uuid;",
-      [userId],
-      ProfileSkillsSchema,
-    ),
+    query("SELECT parsed FROM preferences WHERE user_id = $1::uuid;", [userId], PrefRowSchema),
+    query("SELECT skills FROM user_profiles WHERE user_id = $1::uuid;", [userId], ProfileSkillsSchema),
   ]);
-  const preferences = prefRows[0]?.parsed ?? ParsedPreferencesSchema.parse({});
-  const userSkills = profileRows[0]?.skills ?? [];
+  return {
+    preferences: prefRows[0]?.parsed ?? ParsedPreferencesSchema.parse({}),
+    userSkills: profileRows[0]?.skills ?? [],
+  };
+}
 
+export type CandidateJobRow = z.infer<typeof CandidateJobRowSchema>;
+
+/**
+ * Jobs to score for one user: listed in the last 7 days (max 2,000). When more qualify than the cap, the most
+ * relevant are kept: jobs matching the work mode first, then most target-role words in the title, then most of
+ * the user's skills, then newest. (Ordering by last_seen_at alone was arbitrary: the nightly run stamps every
+ * listed job at once, so most new and on-target postings were never scored.) `firstSeenAfter` limits it to jobs
+ * first seen after that time (the weekly email).
+ */
+export async function loadCandidateJobs(
+  preferences: ParsedPreferences,
+  userSkills: string[],
+  options: Pick<RefreshOptions, "includeStale">,
+  firstSeenAfter?: Date,
+): Promise<CandidateJobRow[]> {
   // Ranking reads the description only to count excluded-industry mentions. Counting in SQL
   // (same pattern as the TS ranker) avoids shipping ~5 MB of descriptions per refresh, which
   // took 4-20s over the network versus well under a second for the counts.
@@ -101,7 +107,7 @@ export async function refreshMatchesForUser(userId: string, options: RefreshOpti
   const priority = candidatePriorityTerms(preferences, userSkills);
   const statuses = options.includeStale ? ["active", "stale"] : ["active"];
 
-  const candidates = await query(
+  return query(
     `
     SELECT
       j.id,
@@ -113,6 +119,7 @@ export async function refreshMatchesForUser(userId: string, options: RefreshOpti
       j.seniority,
       j.salary_min,
       j.salary_max,
+      j.currency,
       COALESCE(
         (
           SELECT jsonb_object_agg(
@@ -140,6 +147,7 @@ export async function refreshMatchesForUser(userId: string, options: RefreshOpti
     LEFT JOIN job_flags jf ON jf.job_id = j.id
     WHERE j.status = ANY($5::text[])
       AND j.last_seen_at >= now() - interval '7 days'
+      AND ($8::timestamptz IS NULL OR j.first_seen_at > $8::timestamptz)
     GROUP BY j.id, c.name
     ORDER BY
       -- Jobs that pass the work-mode hard filter first, so the cap is not spent on jobs that would be filtered out.
@@ -170,10 +178,41 @@ export async function refreshMatchesForUser(userId: string, options: RefreshOpti
       statuses,
       TITLE_TOKEN_SPLIT,
       preferences.work_mode ?? "any",
+      firstSeenAfter?.toISOString() ?? null,
     ],
     CandidateJobRowSchema,
   );
+}
 
+/** Map a candidate row to the ranker's input. */
+export function toRankableJob(row: CandidateJobRow): RankableJob {
+  return {
+    id: row.id,
+    title: row.title,
+    companyName: row.company_name,
+    location: row.location,
+    isRemote: row.is_remote,
+    employmentType: row.employment_type,
+    seniority: row.seniority,
+    salaryMin: row.salary_min,
+    salaryMax: row.salary_max,
+    descriptionIndustryMentions: row.industry_mentions,
+    skills: row.skills,
+    postedAt: row.posted_at,
+    firstSeenAt: row.first_seen_at,
+    status: row.status,
+    qualityScore: row.quality_score,
+    flags: row.flags,
+  };
+}
+
+/**
+ * Re-score candidate jobs (see loadCandidateJobs) for one user and explain the top 3 matches.
+ * Shared by POST /api/matches/refresh and the demo seed script.
+ */
+export async function refreshMatchesForUser(userId: string, options: RefreshOptions): Promise<RefreshResult> {
+  const { preferences, userSkills } = await loadRankingInputs(userId);
+  const candidates = await loadCandidateJobs(preferences, userSkills, options);
   const now = new Date();
 
   const jobIds: number[] = [];
@@ -183,30 +222,7 @@ export async function refreshMatchesForUser(userId: string, options: RefreshOpti
   const filterReasons: Array<string | null> = [];
 
   for (const row of candidates) {
-    const ranked = rankJob(
-      {
-        id: row.id,
-        title: row.title,
-        companyName: row.company_name,
-        location: row.location,
-        isRemote: row.is_remote,
-        employmentType: row.employment_type,
-        seniority: row.seniority,
-        salaryMin: row.salary_min,
-        salaryMax: row.salary_max,
-        descriptionIndustryMentions: row.industry_mentions,
-        skills: row.skills,
-        postedAt: row.posted_at,
-        firstSeenAt: row.first_seen_at,
-        status: row.status,
-        qualityScore: row.quality_score,
-        flags: row.flags,
-      },
-      preferences,
-      userSkills,
-      options,
-      now,
-    );
+    const ranked = rankJob(toRankableJob(row), preferences, userSkills, options, now);
 
     jobIds.push(row.id);
     scores.push(ranked.score);
@@ -253,13 +269,14 @@ export async function refreshMatchesForUser(userId: string, options: RefreshOpti
       [userId, jobIds, scores, breakdowns, filteredFlags, filterReasons],
       rowSchema,
     );
-    // Drop untouched matches whose job is no longer a candidate; keep anything the user acted on.
+    // Drop untouched matches whose job is no longer a candidate; keep anything the user acted on (or wrote notes on).
     const pruned = await tx(
       `
       DELETE FROM matches
       WHERE user_id = $1::uuid
         AND status = 'new'
         AND NOT filter_override
+        AND notes IS NULL
         AND NOT (job_id = ANY($2::bigint[]))
       RETURNING id;
       `,

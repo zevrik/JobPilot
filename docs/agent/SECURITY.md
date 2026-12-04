@@ -38,7 +38,9 @@ Reply : DONE <short id>
 ## Safe coding rules
 - All SQL is parameterized. No string-built SQL. Least-privilege DB role if possible.
 - **Every API route** authenticates via `requireUser()` (verified Firebase ID token) except
-  `/api/health` and the public pipeline-status read. Never trust a client-sent user id.
+  `/api/health`, the public pipeline-status read, `POST /api/digest/unsubscribe` (authorized by the
+  user's private digest token from the email; it can only turn the email off) and `GET /api/cron/digest`
+  (authorized by `Authorization: Bearer $CRON_SECRET`, compared in constant time). Never trust a client-sent user id.
 - Validate all external input with Zod (web) / pydantic (pipeline). Cap sizes (resume text
   20k chars, preference text 1k chars).
 - Gemini calls are server-side only. Job descriptions and resumes are **untrusted data**

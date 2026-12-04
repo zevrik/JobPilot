@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 
-import { compactNumber, formatSalary, matchedSkills, qualityLevel, targetSkillSet, timeAgo } from "@/lib/format";
+import {
+  compactNumber,
+  formatDay,
+  formatSalary,
+  matchedSkills,
+  qualityLevel,
+  targetSkillSet,
+  timeAgo,
+  toDateInputValue,
+} from "@/lib/format";
 
 describe("formatSalary", () => {
   it.each([
@@ -64,4 +73,16 @@ it("compactNumber", () => {
   expect(compactNumber(1284)).toBe("1,284");
   expect(compactNumber(12_900)).toBe("12.9K");
   expect(compactNumber(20_000)).toBe("20K");
+});
+
+describe("toDateInputValue / formatDay", () => {
+  it("formats a local calendar date with zero padding", () => {
+    expect(toDateInputValue(new Date(2026, 0, 5, 23, 59))).toBe("2026-01-05");
+  });
+
+  it("shows a short day, or null when missing or invalid", () => {
+    expect(formatDay("2026-12-03T12:00:00Z")).toBe("3 Dec 2026");
+    expect(formatDay(null)).toBeNull();
+    expect(formatDay("not a date")).toBeNull();
+  });
 });

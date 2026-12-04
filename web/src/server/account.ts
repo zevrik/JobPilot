@@ -14,7 +14,11 @@ const loose = z.looseObject({});
  */
 export async function exportUserData(user: AuthenticatedUser) {
   const [account, preferences, profile, resumes, matches, aiUsage] = await Promise.all([
-    query("SELECT email, display_name, created_at FROM users WHERE id = $1::uuid;", [user.id], loose),
+    query(
+      "SELECT email, display_name, created_at, digest_enabled AS weekly_email, digest_last_sent_at AS weekly_email_last_sent_at FROM users WHERE id = $1::uuid;",
+      [user.id],
+      loose,
+    ),
     query("SELECT raw_text, parsed, version, updated_at FROM preferences WHERE user_id = $1::uuid;", [user.id], loose),
     query(
       "SELECT skills, resume_text, active_resume_id, updated_at FROM user_profiles WHERE user_id = $1::uuid;",
@@ -29,7 +33,7 @@ export async function exportUserData(user: AuthenticatedUser) {
     ),
     query(
       `SELECT j.title, c.name AS company, j.apply_url, m.status, m.score, m.score_breakdown, m.filtered_out,
-              m.filter_reason, m.explanation, m.created_at, m.updated_at
+              m.filter_reason, m.explanation, m.notes, m.applied_at, m.created_at, m.updated_at
        FROM matches m
        JOIN jobs j ON j.id = m.job_id
        JOIN companies c ON c.id = j.company_id

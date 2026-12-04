@@ -68,6 +68,9 @@ export function SiteFooter() {
           <Link href="/app/matches" className="hover:text-foreground">
             Sign in
           </Link>
+          <Link href="/privacy" className="hover:text-foreground">
+            Privacy
+          </Link>
           <a href="https://github.com/zevrik/JobPilot" target="_blank" rel="noopener noreferrer" className="hover:text-foreground">
             Source code<span className="sr-only"> (opens in a new tab)</span>
           </a>

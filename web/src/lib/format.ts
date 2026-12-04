@@ -68,3 +68,17 @@ export const SCORE_PARTS = [
 export function compactNumber(n: number): string {
   return n >= 10_000 ? `${(n / 1000).toFixed(1).replace(/\.0$/, "")}K` : n.toLocaleString("en-US");
 }
+
+/** A Date as a local calendar date for <input type="date"> (YYYY-MM-DD). */
+export function toDateInputValue(d: Date): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+/** "3 Dec 2026" for an ISO time, in the viewer's time zone; null when missing or invalid. */
+export function formatDay(iso: string | null): string | null {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  return d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+}

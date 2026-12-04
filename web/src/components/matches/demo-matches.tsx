@@ -29,7 +29,12 @@ export function DemoMatches({
           </li>
         ))}
       </ol>
-      <JobDrawer open={openId !== null} match={matches.find((m) => m.id === openId) ?? null} onClose={() => setOpenId(null)} />
+      <JobDrawer
+        open={openId !== null}
+        match={matches.find((m) => m.id === openId) ?? null}
+        onClose={() => setOpenId(null)}
+        readOnly
+      />
     </>
   );
 }

@@ -5,47 +5,101 @@
   </picture>
 </h1>
 
-**Job matching that shows its work:** a nightly Python pipeline pulls public job boards into PostgreSQL, removes
-duplicates and flags stale postings, and a Next.js app ranks the jobs against what you describe in plain English,
-with Gemini explaining the top matches.
+**Job matching that shows its work.** Describe the job you want in plain English. JobPilot ranks thousands of real
+postings from public company job boards against it, and every score comes with its reasons.
 
-**Live:** https://jobpilot.nisargvekariya.me · **No sign-in demo:** https://jobpilot.nisargvekariya.me/demo
+**[Open the live app](https://jobpilot.nisargvekariya.me)** · **[Try the demo, no sign-in](https://jobpilot.nisargvekariya.me/demo)**
 
 ![Ranked matches with a score, skills and an AI summary for each job](web/public/product-matches.png)
 
-![68-second walkthrough: landing page, plain-English preferences parsed by Gemini, ranked matches with AI summaries, the job drawer with skill gaps, Filtered out and the pipeline page](docs/demo.gif)
+<details>
+<summary><b>Watch the 68-second walkthrough</b></summary>
 
-Measured numbers (jobs ingested, duplicates removed, cache hit rate, test counts, Lighthouse) are in
-[docs/METRICS.md](docs/METRICS.md), each with the date it was measured. Contributors and AI agents: read
-[AGENTS.md](AGENTS.md).
+![Walkthrough: landing page, plain-English preferences parsed by Gemini, ranked matches with AI summaries, the job drawer with skill gaps, Filtered out and the pipeline page](docs/demo.gif)
 
-## Features
+</details>
 
-- **Daily ingestion** from the public Greenhouse and Lever job-board APIs for the companies in
-  [pipeline/companies.json](pipeline/companies.json), run by a scheduled GitHub Actions workflow inside a Docker image.
-- **Normalization and de-duplication:** HTML to text, remote and seniority detection, a SHA-256 content hash for exact
-  duplicates and fuzzy title matching (rapidfuzz, ratio 92 within the same company and location) for near duplicates.
-- **Quality flags with stored reasons:** stale (over 60 days), vague (description under 300 characters), repost
-  (same hash under two or more job IDs within 90 days) and missing location; each lowers a 0–100 quality score.
-- **Plain-English preferences:** Gemini turns "remote senior backend role, Python, around $140k, no gambling" into
-  validated JSON (roles, skills, work mode, locations, salary, exclusions) that you can edit as chips.
-- **Rule-based ranking** (0–100: skills 40, role 20, work mode and location 15, quality 15, freshness 10) with hard
-  filters, so every job is either ranked or listed under **Filtered out** with the reason.
-- **Explanations and skill gaps** for the top 3 matches (Gemini, cached); other jobs explain on demand.
-- **Resume skills:** paste a resume to extract skills against a fixed 42-skill taxonomy
-  ([shared/skills.json](shared/skills.json)).
-- **Resume score:** save up to 4 PDF resumes (only their text is kept), pick a role, and get a rule-based 0–100
-  score for one or all of them (skills most listed in today's postings for that role 70, role wording 15, resume
-  structure 15), improvement tips from Gemini (cached, rule-based when over budget), a shortlist of postings to apply
-  for, and a side-by-side comparison. Scores are saved per resume.
-- **Rank with a resume:** on Matches and in onboarding, pick which saved resume ranks your jobs (Matches re-ranks at once) and which of its
-  skills count, or upload a resume just to pick skills.
-- **Workspace pages:** Matches, Filtered out, Saved/Applied board, Pipeline (run history chart with a table view),
-  Profile, Settings, a `Ctrl+K` command palette, light and dark themes, and a public `/demo`.
-- **Operations:** `/api/health`, Sentry error monitoring, security headers with a CSP, daily Gemini budgets
-  (global and per user), and CI with secret scanning, lint, types, unit, end-to-end and Docker checks.
+---
 
-## Architecture
+## Contents
+
+- [What you can do](#what-you-can-do)
+- [How it works](#how-it-works)
+- [Run it locally](#run-it-locally)
+- [Configuration](#configuration)
+- [Tests](#tests)
+- [Design decisions](#design-decisions)
+- [Limitations](#limitations)
+- [Project layout](#project-layout)
+
+---
+
+## What you can do
+
+**Find jobs that fit**
+
+- **Say what you want in plain English.** For example, "remote senior backend role, Python, around $140k, no
+  gambling". Gemini turns it into filters (roles, skills, work mode, locations, salary, exclusions) that you can
+  edit as chips.
+- **See ranked matches with reasons.** Every job gets a 0–100 score: skills 40, role 20, work mode and location
+  15, quality 15, freshness 10. The breakdown is shown on each job.
+- **Read AI summaries.** The top 3 matches explain why they fit and which skills you are missing. Any other job
+  can be explained on demand.
+- **Search and filter your matches.** Search by title, company, skill or location. You can also show only remote
+  jobs, only jobs that show a salary, a minimum score, or newest first. Filters stay in the URL, so reloading or
+  sharing a link keeps them.
+- **See why jobs were hidden.** Jobs removed by your filters are listed under **Filtered out** with the reason,
+  and you can show any of them anyway.
+
+**Track your applications**
+
+- **Saved board:** columns for Saved, Applied and Dismissed.
+- **Applied date and notes:** marking a job as applied records the date, which you can change. Each job also has
+  private notes (recruiter name, salary discussed, interview dates).
+- **Weekly email (optional):** every Monday, up to 5 new jobs that fit you, at most 2 per company. It is off until
+  you turn it on, Settings shows a preview, and every email has a one-click unsubscribe link.
+
+**Improve your resume**
+
+- **Resume score:** save up to 4 PDF resumes (only their text is kept), pick a role, and get a 0–100 score. The
+  score is skills most listed in today's postings for that role 70, role wording 15 and resume structure 15. You
+  also get AI tips, a shortlist of jobs to apply for, and a side-by-side comparison.
+- **Rank with a resume:** choose which saved resume, and which of its skills, ranks your matches.
+
+**Stay in control of your data**
+
+- **Download my data:** a JSON copy of everything stored about you.
+- **Delete account:** removes your sign-in and all of your data, after you type DELETE to confirm.
+- **[Privacy page](https://jobpilot.nisargvekariya.me/privacy):** what is stored, who processes it, and for how
+  long.
+
+**Behind the scenes**
+
+- **Daily job collection:** jobs come from the public Greenhouse and Lever APIs for the companies in
+  [pipeline/companies.json](pipeline/companies.json), collected nightly by GitHub Actions.
+- **Duplicate removal:** exact duplicates are caught by a content hash. Near duplicates are caught by fuzzy title
+  matching (rapidfuzz, ratio 92, same company and location).
+- **Quality flags with reasons:** stale (over 60 days), vague (description under 300 characters), repost and
+  missing location. Each one lowers a 0–100 quality score.
+- **Monitoring and limits:** `/api/health`, Sentry error reports, security headers with a CSP, and daily Gemini
+  budgets (overall and per user). CI runs secret scanning, lint, types, unit, end-to-end and Docker checks.
+
+Measured numbers (jobs collected, duplicates removed, cache hit rate, tests, Lighthouse) are in
+[docs/METRICS.md](docs/METRICS.md), each with the date it was measured.
+
+---
+
+## How it works
+
+1. **Collect.** A nightly GitHub Actions job runs the Python pipeline in Docker. The pipeline fetches postings,
+   cleans them up, removes duplicates, flags quality problems and saves everything to PostgreSQL.
+2. **Understand.** When you describe what you want, Gemini turns your text into structured filters, checked
+   against a schema.
+3. **Rank.** Plain code (no AI) scores up to 2,000 recent jobs for you. When more are available, the most
+   relevant are picked first: your work mode, then role words, then skills, then newest.
+4. **Explain.** Gemini explains the top 3 matches. Every AI answer is cached, so repeating a request costs one
+   database read.
+5. **Notify.** If you opted in, a Vercel Cron job emails you new matches each week through Resend.
 
 ```mermaid
 flowchart LR
@@ -62,18 +116,20 @@ flowchart LR
 
   GHCR[("GHCR<br/>jobpilot-pipeline image")]
   PIPE["Python pipeline (Docker)<br/>fetch, normalize, dedupe, flag"]
-  NEON[("Neon PostgreSQL<br/>jobs, job_flags, pipeline_runs,<br/>users, preferences, matches,<br/>llm_cache, llm_events")]
+  NEON[("Neon PostgreSQL<br/>jobs, flags, runs, users,<br/>preferences, resumes, matches,<br/>AI cache and usage")]
 
   subgraph Vercel["Next.js on Vercel"]
     UI["App Router pages<br/>(React, TanStack Query)"]
     API["API routes<br/>(Firebase ID token check)"]
     RANK["Rule-based ranking"]
     LLM["Gemini wrapper<br/>cache, budget, retry, fallback"]
+    WEEK["Weekly email<br/>(Vercel Cron, Mondays)"]
   end
 
   GEM["Gemini API"]
   FB["Firebase Auth<br/>(Google sign-in)"]
   SEN["Sentry"]
+  RES["Resend<br/>(email)"]
 
   PUB --> GHCR
   CRON -- "docker pull" --> GHCR
@@ -88,25 +144,44 @@ flowchart LR
   RANK --> NEON
   LLM -- "cache lookup / store" --> NEON
   LLM -- "cache miss only" --> GEM
+  WEEK --> RANK
+  WEEK -- "opted-in users only" --> RES
   Vercel -. "errors" .-> SEN
 ```
 
-More detail: [docs/architecture.md](docs/architecture.md) and the schema in [docs/schema.md](docs/schema.md).
+More detail: [docs/architecture.md](docs/architecture.md) and the database schema in [docs/schema.md](docs/schema.md).
+
+---
 
 ## Run it locally
 
-This path needs **no accounts or keys**: a local Postgres in Docker, the Firebase Auth Emulator for sign-in, and
-`LLM_MODE=mock` for deterministic AI responses. You need Docker, Node 22 with pnpm 10, Python 3.12, and Java 21
-(the Auth Emulator runs on Java). Commands are for bash (Git Bash on Windows; there, activate the venv with
-`.venv/Scripts/activate`).
+You need **no accounts or keys**. Everything runs on your machine: Postgres in Docker, the Firebase Auth Emulator
+for sign-in, and `LLM_MODE=mock` for predictable AI answers.
+
+**You need:** Docker, Node 22 with pnpm 10, Python 3.12 and Java 21 (for the Auth Emulator). Commands are for
+bash; on Windows use Git Bash and activate the venv with `.venv/Scripts/activate`.
+
+**1. Start a database and create the tables**
 
 ```bash
 git clone https://github.com/zevrik/JobPilot.git && cd JobPilot
 docker run -d --name jobpilot-pg -e POSTGRES_USER=jobpilot -e POSTGRES_PASSWORD=jobpilot -e POSTGRES_DB=jobpilot -p 55432:5432 postgres:16-alpine
-export DATABASE_URL=postgresql://jobpilot:jobpilot@127.0.0.1:55432/jobpilot && pnpm --dir db install && node db/migrate.mjs up
+export DATABASE_URL=postgresql://jobpilot:jobpilot@127.0.0.1:55432/jobpilot
+pnpm --dir db install && node db/migrate.mjs up
+```
+
+**2. Load some real jobs** (2 companies per source, to keep it quick)
+
+```bash
 python -m venv .venv && . .venv/bin/activate && pip install -e ./pipeline
-python -m pipeline.run --limit-companies 2        # fetches real public postings from 2 companies per source
-cd web && pnpm install && cat > .env.local <<'EOF'
+python -m pipeline.run --limit-companies 2
+```
+
+**3. Configure the web app**
+
+```bash
+cd web && pnpm install
+cat > .env.local <<'EOF'
 DATABASE_URL=postgresql://jobpilot:jobpilot@127.0.0.1:55432/jobpilot
 NEXT_PUBLIC_FIREBASE_API_KEY=demo-api-key
 NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN=demo-jobpilot.firebaseapp.com
@@ -116,121 +191,71 @@ NEXT_PUBLIC_FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099
 FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099
 LLM_MODE=mock
 EOF
+```
+
+**4. Start sign-in and the app**
+
+```bash
 pnpm exec firebase emulators:start --only auth --project demo-jobpilot --config e2e/firebase.json &
 pnpm dev
 ```
 
-Open http://localhost:3000, choose **Get started**, then **Continue with Google**. The emulator opens its own
-sign-in window: choose **Add new account**, then **Auto-generate user information**. Describe the job you want,
-press **Parse**, then **Show my matches**. In mock mode the AI summaries read "Deterministic match summary for …";
-set `LLM_MODE=live` with a Gemini key to get real ones. To fill `/demo` as well, run `pnpm seed:demo` from `web/`.
+**5. Try it.** Open http://localhost:3000 and follow these steps:
 
-**With real services instead:** copy [web/.env.example](web/.env.example) to `web/.env.local` and
-[pipeline/.env.example](pipeline/.env.example) to `pipeline/.env`, fill in a Neon database, a Firebase project
-(add `localhost` to its authorized domains) and, for live AI, a Gemini API key with `LLM_MODE=live`.
+1. Choose **Get started**, then **Continue with Google**.
+2. In the emulator window, choose **Add new account**, then **Auto-generate user information**.
+3. Describe the job you want, press **Parse**, then **Show my matches**.
 
-## Environment variables
+In mock mode the AI summaries read "Deterministic match summary for …". To fill `/demo` too, run `pnpm seed:demo`
+from `web/`.
 
-| Variable | Used by | Required | Purpose |
-|---|---|---|---|
-| `DATABASE_URL` | web, pipeline, migrations | yes | PostgreSQL connection string (Neon **pooled** string for the web app) |
-| `DATABASE_URL_DIRECT` | migrations | no | Neon direct (non-pooled) string; `db/migrate.mjs` prefers it when set |
-| `NEXT_PUBLIC_FIREBASE_API_KEY`, `_AUTH_DOMAIN`, `_PROJECT_ID`, `_APP_ID` | web (browser) | yes | Firebase Web SDK config (public by design) |
-| `FIREBASE_SERVICE_ACCOUNT_BASE64` | web (server) | yes, unless the emulator is used | Base64 service-account JSON used by `firebase-admin` to verify ID tokens |
-| `NEXT_PUBLIC_FIREBASE_AUTH_EMULATOR_HOST`, `FIREBASE_AUTH_EMULATOR_HOST` | web | local only | Point the browser and server at the Auth Emulator (`127.0.0.1:9099`) |
-| `LLM_MODE` | web (server) | no (default `mock`) | `mock` returns deterministic responses without calling Gemini; `live` calls Gemini |
-| `GEMINI_API_KEY`, `GEMINI_MODEL` | web (server) | when `LLM_MODE=live` | Gemini key and model id (the model is configuration, never hard-coded) |
-| `GEMINI_FALLBACK_MODEL` | web (server) | no | Model tried once when the primary returns HTTP 429 |
-| `LLM_DAILY_BUDGET`, `LLM_USER_DAILY_LIMIT` | web (server) | no (150 / 20) | Live Gemini calls allowed per day, overall and per user |
-| `SENTRY_DSN` | web | no | Sends errors to Sentry when set |
-| `SENTRY_AUTH_TOKEN` | web build | no | Uploads source maps to Sentry during the Vercel build |
+**Using real services instead:** copy [web/.env.example](web/.env.example) to `web/.env.local` and
+[pipeline/.env.example](pipeline/.env.example) to `pipeline/.env`. Then fill in a Neon database and a Firebase
+project (add `localhost` to its authorized domains). For live AI, also add a Gemini key and set `LLM_MODE=live`.
 
-Secrets live only in `.env*` files (git-ignored), GitHub Secrets (`DATABASE_URL` for the nightly workflow) and
-Vercel environment variables. Production uses `LLM_MODE=live`; preview deployments use `mock`.
+---
 
-## Design decisions
+## Configuration
 
-- **A scheduled GitHub Actions job instead of a server.** Job boards change slowly, so one run a day is enough. A
-  cron workflow that pulls the pipeline image from GHCR costs nothing, has no machine to patch, keeps a log and a
-  stats summary for every run, and can be started by hand. The pipeline is idempotent (upserts keyed on source and
-  external id), so a re-run never duplicates rows.
-- **Caching every Gemini response.** The free tier has a small daily quota, and the same prompts repeat (the same
-  preferences text, the same user and job pair). Responses are stored in `llm_cache` under
-  `sha256(task | promptVersion | model | canonical JSON input)`, so a repeat costs one database read instead of a
-  model call, and changing a prompt version or model never serves stale output.
-- **Rule-based ranking before AI.** Ranking thousands of jobs per user with a model would be slow, expensive and
-  impossible to explain or test. Plain code scores every job in milliseconds, the score breakdown is shown to the
-  user, unit tests pin the behaviour, and Gemini is used only where language matters: parsing preferences,
-  extracting resume skills and explaining the top 3.
-- **Gemini is called only from the server.** The API key never reaches the browser, every call passes the same
-  cache, budget and schema checks, and responses are validated with Zod (with one repair attempt) before anything
-  is saved. `/demo` reads precomputed rows and never calls Gemini.
-- **No ORM.** The data model is a handful of tables, and the interesting queries (ranking inputs, budget
-  reservations under an advisory lock, grouped filter reasons) are clearer as SQL. The web app uses a single `pg`
-  pool with parameterized queries and validates every row with Zod; migrations are plain forward-only SQL files.
+Secrets live only in `.env*` files (git-ignored), GitHub Secrets and Vercel environment variables.
 
-## Limitations
+| Variable | Needed? | What it does |
+|---|---|---|
+| `DATABASE_URL` | **yes** | PostgreSQL connection string (use Neon's **pooled** string for the web app) |
+| `DATABASE_URL_DIRECT` | no | Neon direct string; migrations use it when set |
+| `NEXT_PUBLIC_FIREBASE_API_KEY`, `_AUTH_DOMAIN`, `_PROJECT_ID`, `_APP_ID` | **yes** | Firebase web config (public by design) |
+| `FIREBASE_SERVICE_ACCOUNT_BASE64` | **yes**, unless using the emulator | Service account used to verify sign-in tokens on the server |
+| `NEXT_PUBLIC_FIREBASE_AUTH_EMULATOR_HOST`, `FIREBASE_AUTH_EMULATOR_HOST` | local only | Point sign-in at the Auth Emulator (`127.0.0.1:9099`) |
+| `LLM_MODE` | no (default `mock`) | `mock` gives predictable answers without calling Gemini; `live` calls Gemini |
+| `GEMINI_API_KEY`, `GEMINI_MODEL` | when `LLM_MODE=live` | Gemini key and model id (the model is configuration, never hard-coded) |
+| `GEMINI_FALLBACK_MODEL` | no | Model tried once when the main one returns HTTP 429 |
+| `LLM_DAILY_BUDGET`, `LLM_USER_DAILY_LIMIT` | no (150 / 20) | Live Gemini calls allowed per day, overall and per user |
+| `RESEND_API_KEY` | no | Sends the weekly email. Without it, the weekly run only counts what it would send |
+| `DIGEST_FROM` | no | Sender address for the weekly email, from a domain verified in Resend |
+| `CRON_SECRET` | for the weekly email | Vercel Cron sends it to `/api/cron/digest`; other callers get 401 |
+| `APP_URL` | no | Base URL for links in emails (defaults to the Vercel production domain) |
+| `SENTRY_DSN` | no | Sends errors to Sentry when set |
+| `SENTRY_AUTH_TOKEN` | no | Uploads source maps to Sentry during the Vercel build |
 
-- Two sources only (Greenhouse and Lever) and a fixed list of companies; no scraping of other sites.
-- Data is refreshed once a day, so a posting can be up to a day old or already closed.
-- Stale detection trusts the posting date from the board; a job that is re-dated or kept open for months is judged
-  by that date.
-- Skills are matched against a fixed 42-skill taxonomy, so skills outside it do not count towards the score.
-- The resume score reads PDFs with selectable text only (no OCR for scanned resumes), finds sections by common
-  English headings, and compares against postings whose title contains every word of the chosen role.
-- Near-duplicate detection only compares jobs at the same company and location; the same role posted in two cities
-  is kept twice.
-- Live AI is limited by the daily budget (150 calls overall, 20 per user by default). When it is reached, users get
-  deterministic fallback explanations and a notice.
-- Text matching (skills, roles, excluded industries) assumes English postings. A minimum-salary preference only
-  removes jobs whose board publishes a salary; jobs without one are kept.
-- Free-tier hosting: the first request after a quiet period can be slower (serverless cold start), and there is no
-  email alerting on the uptime monitor.
+Production uses `LLM_MODE=live`; preview deployments use `mock`. The weekly email schedule (Mondays 08:00 UTC) is
+in [web/vercel.json](web/vercel.json).
 
-## Repository layout
+---
 
-```text
-JobPilot/
-  AGENTS.md  CLAUDE.md  GEMINI.md  README.md  SETUP_GIT.md
-  setup_repo.ps1  setup_repo.sh  .gitignore
-  scripts/            check-env.mjs
-  docs/
-    agent/            CODING_STANDARDS, GIT_POLICY, SECURITY, WORKFLOW, VERIFICATION, PHASE_TRACKER
-    architecture.md   adr/   METRICS.md   lighthouse.md   interview-notes.md   demo.gif
-    brand/            logo (light/dark SVG) and mark
-  .github/            workflows/ (ci, pipeline-nightly, docker-publish)  dependabot.yml  pull_request_template.md
-  db/                 migrations/  migrate.mjs
-  shared/             skills.json
-  pipeline/           pipeline/  tests/  Dockerfile  companies.json
-  web/                Next.js app
-```
+## Tests
 
-## Public demo data
+All suites run in CI on every pull request ([.github/workflows/ci.yml](.github/workflows/ci.yml)). None of them
+calls live Gemini or sends email.
 
-`/demo` shows precomputed matches for a seeded demo user and never calls Gemini. To create or refresh that data
-(run from `web/`; uses `web/.env.local`):
+| Suite | Where | Command |
+|---|---|---|
+| Web unit tests (Vitest) | `web/` | `pnpm test` |
+| Web unit tests with coverage gate | `web/` | `pnpm test:coverage` (fails below 90% statements/lines/functions, 85% branches for ranking and the Gemini layer) |
+| Web end-to-end (Playwright) | `web/` | `pnpm test:e2e` (see below) |
+| Pipeline (pytest) | repo root | `pip install -e "./pipeline[dev]" && pytest -q pipeline/tests` |
 
-```bash
-pnpm seed:demo
-```
-
-The seed re-ranks current jobs for the demo profile with the same code as `POST /api/matches/refresh`, which may make
-up to 3 Gemini calls (cached and counted against the daily budget) to explain the top 3. Re-run it after the pipeline
-has replaced most jobs.
-
-## Running tests
-
-All three suites run in CI on every pull request (`.github/workflows/ci.yml`). None of them calls live Gemini.
-
-**Web unit tests (Vitest)**, from `web/`:
-
-```bash
-pnpm test            # all unit tests
-pnpm test:coverage   # same, and fails below 90% statements/lines/functions, 85% branches for src/server/ranking + src/server/llm
-```
-
-**Web end-to-end (Playwright)**, from `web/`. Needs Java 21+ (for the Firebase Auth Emulator) and a
-**disposable** local Postgres with migrations applied; the tests wipe its data and refuse any non-local host:
+**End-to-end setup.** These tests need Java 21+ and a **disposable** local Postgres. They wipe its data and refuse
+any non-local host.
 
 ```bash
 docker run -d --name jobpilot-test-pg -e POSTGRES_USER=jobpilot -e POSTGRES_PASSWORD=jobpilot -e POSTGRES_DB=jobpilot -p 55432:5432 postgres:16-alpine
@@ -239,16 +264,74 @@ pnpm exec playwright install chromium        # or set PW_CHANNEL=chrome to use i
 E2E_DATABASE_URL=postgresql://jobpilot:jobpilot@127.0.0.1:55432/jobpilot pnpm test:e2e
 ```
 
-It starts the Auth Emulator and a production build in `.next-e2e` with `LLM_MODE=mock`, then signs in through
-the emulator, enters preferences, checks ranked cards, the job drawer and Filtered out, and loads `/demo` signed out.
+They sign in through the emulator, enter preferences, and check the ranked cards, the job drawer, Filtered out and
+the signed-out `/demo`.
 
-**Pipeline (pytest)**, from the repo root:
+The pipeline's database tests (`pipeline/tests/test_db.py`) run only when `PIPELINE_TEST_DATABASE_URL` points at a
+disposable local Postgres. CI also requires 90% coverage on the rule modules (`normalize`, `dedupe`, `flags`).
 
-```bash
-pip install -e "./pipeline[dev]"
-pytest -q pipeline/tests
+---
+
+## Design decisions
+
+- **A scheduled job, not a server, for collecting jobs.** Job boards change slowly, so once a day is enough. A
+  GitHub Actions cron job costs nothing, needs no machine to patch, and logs every run. It can also be started by
+  hand. Re-runs never duplicate rows, because saves are keyed on source and external id.
+- **Rules for ranking, AI only where language matters.** Ranking thousands of jobs with a model would be slow,
+  expensive, and hard to explain or test. Plain code scores every job in milliseconds, shows its breakdown, and is
+  pinned by unit tests. Gemini only parses preferences, extracts resume skills, writes tips and explains the top 3.
+- **Every Gemini answer is cached.** The free tier has a small daily quota, and the same prompts repeat. Answers are
+  stored under `sha256(task | promptVersion | model | input)`, so a repeat costs one database read. Changing a
+  prompt or model never serves an old answer.
+- **Gemini is called only from the server.** The key never reaches the browser. Every call goes through the same
+  cache, budget and schema checks, and answers are validated before anything is saved. `/demo` never calls Gemini.
+- **The weekly email changes nothing.** It ranks the week's new jobs in memory and does not touch your saved
+  matches. Each user is claimed before sending, so two overlapping runs cannot email twice. It is opt-in, and the
+  unsubscribe link needs a button press, so a mail scanner opening the link cannot unsubscribe you by accident.
+- **No ORM.** There are only a handful of tables, and the interesting queries (ranking inputs, budget reservations
+  under a lock, grouped filter reasons) read better as SQL. All queries are parameterized and every row is
+  validated with Zod. Migrations are plain, forward-only SQL files.
+
+---
+
+## Limitations
+
+- Only two sources (Greenhouse and Lever) and a fixed list of companies.
+- Jobs refresh once a day, so a posting can be up to a day old or already closed.
+- Stale detection trusts the posting date from the board.
+- Skills are matched against a fixed 42-skill list ([shared/skills.json](shared/skills.json)). Other skills do not
+  count towards the score.
+- The resume score needs PDFs with selectable text (no OCR), and finds sections by common English headings.
+- Near-duplicate detection only compares jobs at the same company and location.
+- Live AI is capped by the daily budget (150 calls overall, 20 per user by default). Past the cap, you get
+  rule-based explanations and a notice.
+- Text matching assumes English postings. A minimum salary only removes jobs that publish a salary.
+- Matches search covers your top 250 matches for the current filters.
+- The weekly email needs a Resend account; without a verified domain, Resend only delivers to its own account
+  owner.
+- Free-tier hosting: the first request after a quiet period can be slower.
+
+---
+
+## Project layout
+
+```text
+JobPilot/
+  web/          Next.js app: pages, API routes, ranking, Gemini layer, weekly email
+  pipeline/     Python job collector (fetch, normalize, dedupe, flag) + Dockerfile + companies.json
+  db/           Forward-only SQL migrations and the migration runner
+  shared/       skills.json (the skill list used by both web and pipeline)
+  docs/         architecture, schema, METRICS, ADRs, brand assets, demo GIF
+  docs/agent/   Rules and phase tracker for AI coding agents
+  .github/      CI, nightly pipeline and Docker publish workflows
+  scripts/      check-env.mjs (checks env vars are present without printing them), smoke-gemini.mjs
 ```
 
-The DB integration tests (`pipeline/tests/test_db.py`) run only when `PIPELINE_TEST_DATABASE_URL` points at a local
-disposable Postgres (for example the container above); otherwise they are skipped. CI also enforces 90% coverage on
-the rule modules (`normalize`, `dedupe`, `flags`).
+Contributors and AI agents: start with [AGENTS.md](AGENTS.md).
+
+### Public demo data
+
+`/demo` shows matches computed ahead of time for a sample profile, and never calls Gemini. To create or refresh it,
+run `pnpm seed:demo` from `web/` (uses `web/.env.local`). The seed ranks current jobs with the same code as a normal
+refresh, and may make up to 3 Gemini calls to explain the top 3. Re-run it after the pipeline has replaced most
+jobs.

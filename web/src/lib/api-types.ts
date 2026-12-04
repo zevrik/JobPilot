@@ -148,6 +148,10 @@ export interface MatchItem {
   filteredOut: boolean;
   filterReason: string | null;
   filterOverride: boolean;
+  /** ISO time the user applied (set when moved to Applied, editable), or null. */
+  appliedAt: string | null;
+  /** The user's private notes on this job (max 2,000 characters), or null. */
+  notes: string | null;
   job: MatchJob;
 }
 

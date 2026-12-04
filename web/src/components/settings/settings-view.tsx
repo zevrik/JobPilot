@@ -1,6 +1,7 @@
 "use client";
 
-import { Download, Loader2, LogOut, Monitor, Moon, Sun, Trash2 } from "lucide-react";
+import { Download, Eye, Loader2, LogOut, Mail, Monitor, Moon, Sun, Trash2 } from "lucide-react";
+import Link from "next/link";
 import { useTheme } from "next-themes";
 import { useState } from "react";
 
@@ -15,9 +16,13 @@ import {
   downloadMyData,
   readFilterOptions,
   useDeleteAccount,
+  useDigestPreview,
+  useDigestSettings,
+  useUpdateDigest,
   writeFilterOptions,
   type FilterOptions,
 } from "@/lib/api-client";
+import { formatDay } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 const THEMES = [
@@ -85,6 +90,8 @@ export function SettingsView() {
         />
       </Card>
 
+      <WeeklyEmailCard />
+
       <YourDataCard />
 
       <Card className="p-5">
@@ -98,6 +105,103 @@ export function SettingsView() {
         </Button>
       </Card>
     </div>
+  );
+}
+
+/** Opt-in weekly email of new matches, with a preview of this week's email. */
+function WeeklyEmailCard() {
+  const { toast } = useToast();
+  const settings = useDigestSettings();
+  const update = useUpdateDigest();
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const preview = useDigestPreview(previewOpen);
+  const data = settings.data;
+
+  const onToggle = (enabled: boolean) =>
+    update.mutate(enabled, {
+      onSuccess: () =>
+        toast({
+          kind: "success",
+          title: enabled ? "Weekly email turned on" : "Weekly email turned off",
+          description: enabled ? "It arrives on Mondays when there are new jobs for you." : undefined,
+        }),
+    });
+
+  return (
+    <Card className="space-y-4 p-5">
+      <div className="flex items-center gap-2">
+        <Mail className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+        <h2 className="text-base font-semibold">Weekly email</h2>
+      </div>
+      {settings.isPending ? (
+        <div className="h-12 animate-pulse rounded-lg bg-muted" />
+      ) : settings.isError || !data ? (
+        <p className="text-sm text-danger">Could not load this setting. Reload the page to try again.</p>
+      ) : (
+        <>
+          <Switch
+            id="weekly-email"
+            checked={data.enabled}
+            onCheckedChange={onToggle}
+            label="Email me new matches every Monday"
+            description={
+              data.email
+                ? `Up to 5 jobs that first appeared that week and fit your preferences, sent to ${data.email}. No email when nothing new fits. Every email has a one-click unsubscribe link.`
+                : "Your account has no email address, so there is nowhere to send it."
+            }
+          />
+          {data.enabled && !data.emailConfigured && (
+            <p className="rounded-lg bg-warning-soft p-3 text-sm text-warning">
+              Your choice is saved, but email sending is not set up on this server yet, so nothing is sent for now.
+            </p>
+          )}
+          <div className="flex flex-wrap items-center gap-3">
+            <Button variant="outline" onClick={() => setPreviewOpen(true)}>
+              <Eye className="h-4 w-4" aria-hidden="true" />
+              Preview this week&apos;s email
+            </Button>
+            {data.lastSentAt && (
+              <span className="text-sm text-muted-foreground">Last sent {formatDay(data.lastSentAt)}</span>
+            )}
+          </div>
+        </>
+      )}
+
+      <Dialog
+        open={previewOpen}
+        onClose={() => setPreviewOpen(false)}
+        title="This week's email"
+        description="A preview built from jobs first seen in the last 7 days. Nothing is sent."
+      >
+        <div className="space-y-3 p-5">
+          {preview.isPending ? (
+            <p className="flex items-center gap-2 text-sm text-muted-foreground">
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+              Ranking this week&apos;s new jobs…
+            </p>
+          ) : preview.isError ? (
+            <p className="text-sm text-danger">{preview.error.message}</p>
+          ) : preview.data.jobCount === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              No job first seen this week fits your preferences well enough (fit 50 or more), so no email would be sent.
+            </p>
+          ) : (
+            <>
+              <p className="text-sm">
+                <span className="text-muted-foreground">Subject:</span> <span className="font-medium">{preview.data.subject}</span>
+              </p>
+              {/* Sandboxed: the email's HTML cannot run scripts or reach this page. */}
+              <iframe
+                title="Email preview"
+                sandbox=""
+                srcDoc={preview.data.html}
+                className="h-[28rem] w-full rounded-lg border border-border bg-white"
+              />
+            </>
+          )}
+        </div>
+      </Dialog>
+    </Card>
   );
 }
 
@@ -141,8 +245,12 @@ function YourDataCard() {
     <Card className="p-5">
       <h2 className="text-base font-semibold">Your data</h2>
       <p className="mt-1 text-sm text-muted-foreground">
-        JobPilot stores your preferences, skills, saved resumes (text only) and match history. Download a copy at any
-        time, or delete your account to remove all of it.
+        JobPilot stores your preferences, skills, saved resumes (text only), match history and notes. Download a copy
+        at any time, or delete your account to remove all of it.{" "}
+        <Link href="/privacy" className="font-medium text-primary hover:underline">
+          Read the privacy page
+        </Link>
+        .
       </p>
       <div className="mt-4 flex flex-wrap gap-2">
         <Button variant="outline" onClick={onDownload} disabled={downloading}>
@@ -159,7 +267,7 @@ function YourDataCard() {
         open={confirmOpen}
         onClose={closeConfirm}
         title="Delete your account?"
-        description="This permanently removes your sign-in, preferences, skills, saved resumes and match history. It cannot be undone."
+        description="This permanently removes your sign-in, preferences, skills, saved resumes, match history and notes. It cannot be undone."
       >
         <form
           className="space-y-3 p-5"

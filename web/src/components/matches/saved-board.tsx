@@ -1,6 +1,6 @@
 "use client";
 
-import { Bookmark, CheckCircle2, ExternalLink, RotateCcw, Send, X, type LucideIcon } from "lucide-react";
+import { Bookmark, CheckCircle2, ExternalLink, NotebookPen, RotateCcw, Send, X, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 
@@ -11,6 +11,7 @@ import { Card } from "@/components/ui/card";
 import { useToast } from "@/components/ui/toast";
 import { useBoardMatches, useMatchDetail, useUpdateMatch } from "@/lib/api-client";
 import type { MatchItem, MatchStatus } from "@/lib/api-types";
+import { formatDay } from "@/lib/format";
 
 type Column = "saved" | "applied" | "dismissed";
 
@@ -52,7 +53,10 @@ export function SavedBoard() {
     update.mutate({ id: m.id, status: to }, { onSuccess: () => toast({ kind: "success", title: MOVE_TOAST[to] }) });
 
   const header = (
-    <PageHeader title="Saved" description="Track the jobs you care about, from saved to applied." />
+    <PageHeader
+      title="Saved"
+      description="Track the jobs you care about, from saved to applied. Open a job to add notes or change the applied date."
+    />
   );
 
   if (board.isPending) {
@@ -117,11 +121,22 @@ export function SavedBoard() {
                                 {m.job.title}
                               </button>
                               <p className="truncate text-xs text-muted-foreground">{m.job.company}</p>
+                              {status === "applied" && (
+                                <p className="mt-0.5 text-xs font-medium text-success">
+                                  {m.appliedAt ? `Applied ${formatDay(m.appliedAt)}` : "Applied (date not set)"}
+                                </p>
+                              )}
                             </div>
                             <span className="shrink-0 text-xs font-semibold tabular-nums" aria-label={`Fit score ${m.score}`}>
                               {m.score}
                             </span>
                           </div>
+                          {m.notes && (
+                            <p className="mt-2 flex gap-1.5 text-xs text-muted-foreground">
+                              <NotebookPen className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-label="Your notes" />
+                              <span className="line-clamp-2 whitespace-pre-line">{m.notes}</span>
+                            </p>
+                          )}
                           <div className="mt-2 flex flex-wrap gap-1.5">
                             {MOVES[status].map(({ to, label, icon: MoveIcon }) => (
                               <Button

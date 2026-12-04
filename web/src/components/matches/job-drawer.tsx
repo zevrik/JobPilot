@@ -2,6 +2,7 @@
 
 import { CheckCircle2, ExternalLink, Sparkles } from "lucide-react";
 
+import { MatchNotes } from "@/components/matches/match-notes";
 import { QualityBadge, ScoreBreakdownBars, ScoreRing } from "@/components/matches/score-visuals";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -25,6 +26,7 @@ export function JobDrawer({
   loading,
   onExplain,
   explaining,
+  readOnly = false,
 }: {
   match: MatchItem | null;
   open: boolean;
@@ -32,6 +34,8 @@ export function JobDrawer({
   loading?: boolean;
   onExplain?: (match: MatchItem) => void;
   explaining?: boolean;
+  /** Hide notes and the applied date (public demo). */
+  readOnly?: boolean;
 }) {
   const job = match?.job;
   const salary = job ? formatSalary(job) : null;
@@ -68,6 +72,9 @@ export function JobDrawer({
             <ExternalLink className="h-4 w-4" aria-hidden="true" />
             <span className="sr-only">(opens in a new tab)</span>
           </a>
+
+          {/* The demo has no account, so nothing to save notes to. */}
+          {!readOnly && <MatchNotes key={match.id} match={match} />}
 
           <section aria-labelledby="why-fit-h">
             <h3 id="why-fit-h" className="text-sm font-semibold">

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { fetchWithAuth, useAuth } from "@/components/providers/auth-provider";
 import { useToast } from "@/components/ui/toast";
@@ -19,6 +19,7 @@ import type {
   ResumeUploadResult,
   SavedResume,
 } from "@/lib/api-types";
+import { DEFAULT_FILTERS, filtersToQuery, type MatchFilters } from "@/lib/match-filters";
 
 /** Error carrying the API's { error: { code, message } } payload. */
 export class ApiError extends Error {
@@ -61,7 +62,7 @@ export async function publicFetch<T>(path: string): Promise<T> {
 export const queryKeys = {
   preferences: ["preferences"] as const,
   profile: ["profile"] as const,
-  matches: (filtered: boolean) => ["matches", { filtered }] as const,
+  matches: (filtered: boolean, query = "") => ["matches", { filtered, query }] as const,
   board: ["matches", "board"] as const,
   match: (id: number) => ["match", id] as const,
   summary: ["matches", "summary"] as const,
@@ -92,13 +93,17 @@ export function useProfile() {
   });
 }
 
-export function useMatches(filtered: boolean) {
+export function useMatches(filtered: boolean, filters: MatchFilters = DEFAULT_FILTERS) {
   const enabled = useSignedIn();
+  const query = filtersToQuery({ ...filters, q: filters.q.trim() });
   return useQuery({
-    queryKey: queryKeys.matches(filtered),
+    queryKey: queryKeys.matches(filtered, query),
     // Filtered-out jobs are grouped client-side, so fetch a larger page for them.
-    queryFn: () => apiFetch<MatchItem[]>(`/api/matches?filtered=${filtered ? 1 : 0}&limit=${filtered ? 500 : 250}`),
+    queryFn: () =>
+      apiFetch<MatchItem[]>(`/api/matches?filtered=${filtered ? 1 : 0}&limit=${filtered ? 500 : 250}${query ? `&${query}` : ""}`),
     enabled,
+    // Keep showing the current list while a new search loads (no skeleton flash on every keystroke).
+    placeholderData: keepPreviousData,
   });
 }
 
@@ -309,11 +314,21 @@ export function useUpdateMatch() {
   const qc = useQueryClient();
   const onError = useErrorToast();
   return useMutation({
-    mutationFn: ({ id, ...body }: { id: number; status?: MatchStatus; filteredOut?: boolean }) =>
-      apiFetch<{ id: number; status: MatchStatus; filteredOut: boolean }>(`/api/matches/${id}`, {
-        method: "PATCH",
-        body: JSON.stringify(body),
-      }),
+    mutationFn: ({
+      id,
+      ...body
+    }: {
+      id: number;
+      status?: MatchStatus;
+      filteredOut?: boolean;
+      notes?: string | null;
+      /** YYYY-MM-DD, or null to clear. */
+      appliedAt?: string | null;
+    }) =>
+      apiFetch<{ id: number; status: MatchStatus; filteredOut: boolean; notes: string | null; appliedAt: string | null }>(
+        `/api/matches/${id}`,
+        { method: "PATCH", body: JSON.stringify(body) },
+      ),
     onSuccess: (_data, vars) => {
       qc.invalidateQueries({ queryKey: ["matches"] });
       qc.invalidateQueries({ queryKey: queryKeys.match(vars.id) });
@@ -362,5 +377,50 @@ export function useDeleteAccount() {
     mutationFn: () =>
       apiFetch<{ deleted: true }>("/api/me", { method: "DELETE", body: JSON.stringify({ confirm: "DELETE" }) }),
     onError: onError("Could not delete your account"),
+  });
+}
+
+export interface DigestSettings {
+  enabled: boolean;
+  email: string | null;
+  lastSentAt: string | null;
+  /** False until the server has an email provider key; the setting still saves. */
+  emailConfigured: boolean;
+}
+
+export interface DigestPreview {
+  subject: string;
+  html: string;
+  text: string;
+  jobCount: number;
+  since: string;
+}
+
+const digestKey = ["digest-settings"] as const;
+
+export function useDigestSettings() {
+  const enabled = useSignedIn();
+  return useQuery({ queryKey: digestKey, queryFn: () => apiFetch<DigestSettings>("/api/me/digest"), enabled });
+}
+
+export function useUpdateDigest() {
+  const qc = useQueryClient();
+  const onError = useErrorToast();
+  return useMutation({
+    mutationFn: (enabled: boolean) =>
+      apiFetch<DigestSettings>("/api/me/digest", { method: "PUT", body: JSON.stringify({ enabled }) }),
+    onSuccess: (data) => qc.setQueryData(digestKey, data),
+    onError: onError("Could not save the email setting"),
+  });
+}
+
+/** This week's email for the signed-in user, rendered but not sent. */
+export function useDigestPreview(open: boolean) {
+  const enabled = useSignedIn() && open;
+  return useQuery({
+    queryKey: ["digest-preview"],
+    queryFn: () => apiFetch<DigestPreview>("/api/me/digest/preview"),
+    enabled,
+    staleTime: 60_000,
   });
 }

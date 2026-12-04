@@ -15,6 +15,7 @@ erDiagram
   users ||--o| user_profiles : "has"
   users ||--o| preferences : "sets"
   users ||--o{ matches : "receives"
+  users ||--o{ resumes : "saves"
   users ||--o{ llm_events : "triggers"
 
   sources {
@@ -84,6 +85,9 @@ erDiagram
     text email
     text display_name
     timestamptz created_at
+    boolean digest_enabled
+    uuid digest_token UK
+    timestamptz digest_last_sent_at
   }
 
   user_profiles {
@@ -112,6 +116,22 @@ erDiagram
     boolean filtered_out
     text filter_reason
     boolean filter_override
+    timestamptz applied_at
+    text notes
+    timestamptz created_at
+    timestamptz updated_at
+  }
+
+  resumes {
+    bigserial id PK
+    uuid user_id FK
+    text name
+    text resume_text
+    text_array extracted_skills
+    text_array selected_skills
+    text score_role
+    jsonb score_result
+    timestamptz scored_at
     timestamptz created_at
     timestamptz updated_at
   }
@@ -146,3 +166,11 @@ erDiagram
     timestamptz applied_at
   }
 ```
+
+## Notes on recent columns
+
+- `user_profiles.active_resume_id` (migration 0005) points at the resume whose selected skills ranking uses.
+- `matches.applied_at` and `matches.notes` (migration 0006): set when a job moves to Applied (editable), cleared
+  when it moves out; notes are private, at most 2,000 characters. Refresh never prunes a match that has notes.
+- `users.digest_enabled`, `digest_token`, `digest_last_sent_at` (migration 0006): the opt-in weekly email. The
+  token identifies the user in the email's unsubscribe link; the timestamp keeps sends at most one per 6 days.

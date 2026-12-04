@@ -175,3 +175,66 @@ dialog.drawer[open] {
     animation: none;
   }
 }
+
+/*
+  Page transitions (React <ViewTransition>, see components/layout/page-transition.tsx): the old page fades out
+  fast, the new one fades in and rises slightly. The app's sidebar and top bar are named and not animated, so
+  only the content moves.
+*/
+::view-transition {
+  /* Clicks during the short animation reach the live page instead of the overlay. */
+  pointer-events: none;
+}
+
+::view-transition-old(.page-exit) {
+  animation: 120ms ease-in both page-fade reverse;
+}
+
+::view-transition-new(.page-enter) {
+  animation:
+    220ms ease-out 90ms both page-fade,
+    320ms cubic-bezier(0.2, 0.8, 0.2, 1) both page-rise;
+}
+
+::view-transition-group(app-header),
+::view-transition-group(app-sidebar) {
+  animation: none;
+  z-index: 100;
+}
+
+::view-transition-old(app-header),
+::view-transition-old(app-sidebar) {
+  display: none;
+}
+
+::view-transition-new(app-header),
+::view-transition-new(app-sidebar) {
+  animation: none;
+}
+
+@keyframes page-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes page-rise {
+  from {
+    transform: translateY(8px);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(*),
+  ::view-transition-new(*),
+  ::view-transition-group(*) {
+    animation-duration: 0s !important;
+    animation-delay: 0s !important;
+  }
+}

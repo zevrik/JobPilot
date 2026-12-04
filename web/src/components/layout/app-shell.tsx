@@ -82,7 +82,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     // beside the sidebar) has a scrollbar. The sidebar and top bar sit outside it, so they never move.
     <div className="flex h-dvh overflow-hidden bg-background text-foreground">
       {/* Desktop sidebar: scrolls on its own only if it is taller than the screen. */}
-      <aside className="app-scroll hidden w-60 shrink-0 border-r border-border bg-card md:flex md:flex-col md:overflow-y-auto">
+      <aside className="app-scroll hidden w-60 shrink-0 border-r border-border bg-card [view-transition-name:app-sidebar] md:flex md:flex-col md:overflow-y-auto">
         <div className="flex h-14 items-center border-b border-border px-4">
           <Logo />
         </div>
@@ -116,7 +116,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       {/* Main area */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="z-40 flex h-14 shrink-0 items-center justify-between border-b border-border bg-card px-4 sm:px-6">
+        <header className="z-40 flex h-14 shrink-0 items-center justify-between border-b border-border bg-card px-4 [view-transition-name:app-header] sm:px-6">
           <div className="flex items-center gap-2">
             <Button
               variant="ghost"

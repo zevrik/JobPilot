@@ -50,4 +50,38 @@ export const ResumeTipsOutputSchema = z.object({
 
 export type ResumeTipsOutput = z.infer<typeof ResumeTipsOutputSchema>;
 
-export type LlmTaskName = "parsePreferences" | "extractSkills" | "explainMatch" | "resumeTips";
+export const TailorBulletsOutputSchema = z.object({
+  bullets: z
+    .array(
+      z.object({
+        id: z.string().max(10),
+        rewritten: z.string().min(1).max(400),
+        job_keywords: z.array(z.string().max(60)).max(8),
+      }),
+    )
+    .max(12),
+});
+
+export type TailorBulletsOutput = z.infer<typeof TailorBulletsOutputSchema>;
+
+export const VerifyTailoringOutputSchema = z.object({
+  checks: z
+    .array(
+      z.object({
+        id: z.string().max(10),
+        unsupported: z.array(z.string().max(120)).max(8),
+        elsewhere: z.array(z.string().max(120)).max(8),
+      }),
+    )
+    .max(12),
+});
+
+export type VerifyTailoringOutput = z.infer<typeof VerifyTailoringOutputSchema>;
+
+export type LlmTaskName =
+  | "parsePreferences"
+  | "extractSkills"
+  | "explainMatch"
+  | "resumeTips"
+  | "tailorBullets"
+  | "verifyTailoring";

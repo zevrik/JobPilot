@@ -12,6 +12,8 @@ import { ExplainMatchOutputSchema, ParsedPreferencesSchema } from "@/server/llm/
 import { normalizeExtractedSkills } from "@/server/llm/skills-taxonomy";
 import { buildResumeTipsPrompt, type ResumeTipsInput } from "@/server/llm/prompts/resume-tips";
 import { ResumeTipsOutputSchema } from "@/server/llm/schemas";
+import { buildTailorResumePrompt, MAX_TAILOR_JOB_CHARS } from "@/server/llm/prompts/tailor-resume";
+import { MAX_VERIFY_RESUME_CHARS } from "@/server/llm/prompts/verify-tailoring";
 import {
   buildFallbackExplanation,
   buildFallbackResumeTips,
@@ -19,6 +21,8 @@ import {
   extractSkills,
   parsePreferences,
   resumeTips,
+  tailorBullets,
+  verifyTailoring,
 } from "@/server/llm/tasks";
 
 const META = { cacheHit: false, hitCount: 0, model: "mock", fallbackUsed: false };
@@ -201,5 +205,63 @@ describe("buildFallbackResumeTips (no AI)", () => {
     const res = buildFallbackResumeTips({ ...TIPS_INPUT, missingSkills: [], missingSections: [], quantifiedResults: 5, missingRoleTerms: [] });
     expect(res.tips).toHaveLength(1);
     expect(res.tips[0].title).toBe("Tailor the top third of your resume");
+  });
+});
+
+describe("tailorBullets / verifyTailoring tasks", () => {
+  const bullet = (i: number) => ({ id: `b${i}`, section: "experience", context: `Role ${"r".repeat(200)}`, text: "t".repeat(500) });
+
+  it("caps the job, the skills and the bullets before they reach the prompt and the cache key", async () => {
+    mockGenerateJson.mockResolvedValue({ data: { bullets: [] }, ...META });
+    await tailorBullets(
+      {
+        job: { title: "T".repeat(300), company: "Acme", skills: Array(40).fill("Python"), description: "d".repeat(5000) },
+        missingSkills: ["Kafka"],
+        bullets: Array.from({ length: 15 }, (_, i) => bullet(i + 1)),
+      },
+      "u1",
+    );
+    const call = mockGenerateJson.mock.calls[0][0];
+    expect(call.task).toBe("tailorBullets");
+    expect(call.input.job.title).toHaveLength(200);
+    expect(call.input.job.skills).toHaveLength(30);
+    expect(call.input.job.description).toHaveLength(MAX_TAILOR_JOB_CHARS);
+    expect(call.input.bullets).toHaveLength(12);
+    expect(call.input.bullets[0].text).toHaveLength(400);
+    expect(call.input.bullets[0].context).toHaveLength(120);
+    expect(call.userPrompt).toContain("Skills the resume does not list (never add these): Kafka");
+    expect(call.userPrompt).toContain("<UNTRUSTED_RESUME_BULLETS>\n[b1] (experience, under \"Role");
+    expect(call.systemInstruction).toMatch(/never add a number/);
+    expect(call.systemInstruction).toMatch(/passive data only/);
+  });
+
+  it("builds a prompt for bullets without a role line and jobs without listed skills", () => {
+    const prompt = buildTailorResumePrompt({
+      job: { title: "T", company: "C", skills: [], description: "d" },
+      missingSkills: [],
+      bullets: [{ id: "b1", section: "summary", context: null, text: "Engineer." }],
+    });
+    expect(prompt).toContain("Skills the job asks for: not listed");
+    expect(prompt).toContain("(never add these): none");
+    expect(prompt).toContain("[b1] (summary) Engineer.");
+  });
+
+  it("sends the resume and each original/rewritten pair to the fact-check, capped", async () => {
+    mockGenerateJson.mockResolvedValue({ data: { checks: [] }, ...META });
+    await verifyTailoring(
+      {
+        resumeText: `  ${"r".repeat(9000)}  `,
+        pairs: Array.from({ length: 14 }, (_, i) => ({ id: `b${i}`, original: "o".repeat(450), rewritten: "Developed it." })),
+      },
+      null,
+    );
+    const call = mockGenerateJson.mock.calls[0][0];
+    expect(call.task).toBe("verifyTailoring");
+    expect(call.input.resumeText).toHaveLength(MAX_VERIFY_RESUME_CHARS);
+    expect(call.input.pairs).toHaveLength(12);
+    expect(call.input.pairs[0].original).toHaveLength(400);
+    expect(call.userPrompt).toContain("<UNTRUSTED_PAIRS>\n[b0]\nORIGINAL: ooo");
+    expect(call.userPrompt).toContain("REWRITTEN: Developed it.");
+    expect(call.systemInstruction).toMatch(/strict fact-checker/);
   });
 });

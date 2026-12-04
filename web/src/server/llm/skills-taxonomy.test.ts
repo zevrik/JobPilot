@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
-import { findSkillsInText } from "@/server/llm/skills-taxonomy";
+import { findSkillMatches, findSkillsInText } from "@/server/llm/skills-taxonomy";
 
 describe("findSkillsInText (rule-based fallback)", () => {
   it("finds whole-word skills and aliases, in shared/skills.json order", () => {
@@ -22,5 +22,17 @@ describe("findSkillsInText (rule-based fallback)", () => {
 
   it("returns nothing for blank text", () => {
     expect(findSkillsInText("   ")).toEqual([]);
+    expect(findSkillMatches("")).toEqual([]);
+  });
+});
+
+describe("findSkillMatches", () => {
+  it("returns each mention as written, with its position, in text order", () => {
+    const text = "Services in Go on Amazon Web Services with k8s";
+    expect(findSkillMatches(text)).toEqual([
+      { skill: "Go", text: "Go", start: 12, end: 14 },
+      { skill: "AWS", text: "Amazon Web Services", start: 18, end: 37 },
+      { skill: "Kubernetes", text: "k8s", start: 43, end: 46 },
+    ]);
   });
 });

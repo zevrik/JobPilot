@@ -6,6 +6,8 @@ import {
   ExtractSkillsOutputSchema,
   ParsedPreferencesSchema,
   ResumeTipsOutputSchema,
+  TailorBulletsOutputSchema,
+  VerifyTailoringOutputSchema,
 } from "@/server/llm/schemas";
 
 describe("ParsedPreferencesSchema", () => {
@@ -119,5 +121,55 @@ describe("resumeTips mock and schema", () => {
     const tip = { title: "t", detail: "d" };
     expect(ResumeTipsOutputSchema.safeParse({ tips: Array(6).fill(tip) }).success).toBe(false);
     expect(ResumeTipsOutputSchema.safeParse({ tips: [{ title: "x".repeat(81), detail: "d" }] }).success).toBe(false);
+  });
+});
+
+describe("tailorBullets / verifyTailoring mocks and schemas", () => {
+  const input = {
+    job: { title: "Backend Engineer", company: "Acme", skills: ["Python", "Redis", "Kafka"], description: "Python and Redis" },
+    missingSkills: ["Kafka"],
+    bullets: [
+      { id: "b1", section: "summary", context: null, text: "Backend engineer who writes Python every day." },
+      { id: "b2", section: "experience", context: "Engineer, Demo (2020)", text: "Built an API in Python." },
+      { id: "b3", section: "experience", context: "Engineer, Demo (2020)", text: "Cut costs by 20% with caching." },
+      { id: "b4", section: "projects", context: null, text: "Wrote a CLI for deploys." },
+    ],
+  };
+
+  it("returns one deterministic, schema-valid rewrite per bullet, adding one backed and one unbacked skill", () => {
+    const out = TailorBulletsOutputSchema.parse(buildMockResponse("tailorBullets", input));
+    expect(out).toEqual(buildMockResponse("tailorBullets", input));
+    expect(out.bullets.map((b) => b.rewritten)).toEqual([
+      "Backend engineer who writes Python every day.",
+      "Developed an API in Python.",
+      "Reduced costs by 20% with caching, working with Kafka.",
+      "Developed a CLI for deploys, using Redis.",
+    ]);
+    expect(out.bullets[1].job_keywords).toEqual(["Python"]);
+    expect(TailorBulletsOutputSchema.parse(buildMockResponse("tailorBullets", undefined)).bullets).toEqual([]);
+  });
+
+  it("flags capitalised words a rewrite added, split by whether the resume has them", () => {
+    const out = VerifyTailoringOutputSchema.parse(
+      buildMockResponse("verifyTailoring", {
+        resumeText: "Skills: Python, Redis",
+        pairs: [
+          { id: "b1", original: "Built an API in Python.", rewritten: "Developed an API in Python with Redis and Kafka." },
+          { id: "b2", original: "Wrote docs.", rewritten: "Wrote docs." },
+        ],
+      }),
+    );
+    expect(out.checks).toEqual([
+      { id: "b1", unsupported: ["Kafka"], elsewhere: ["Redis"] },
+      { id: "b2", unsupported: [], elsewhere: [] },
+    ]);
+    expect(VerifyTailoringOutputSchema.parse(buildMockResponse("verifyTailoring", null)).checks).toEqual([]);
+  });
+
+  it("rejects oversized output", () => {
+    const bullet = { id: "b1", rewritten: "x", job_keywords: [] };
+    expect(TailorBulletsOutputSchema.safeParse({ bullets: Array(13).fill(bullet) }).success).toBe(false);
+    expect(TailorBulletsOutputSchema.safeParse({ bullets: [{ ...bullet, rewritten: "" }] }).success).toBe(false);
+    expect(VerifyTailoringOutputSchema.safeParse({ checks: [{ id: "b1", unsupported: Array(9).fill("x"), elsewhere: [] }] }).success).toBe(false);
   });
 });

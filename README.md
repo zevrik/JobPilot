@@ -65,6 +65,11 @@ postings from public company job boards against it, and every score comes with i
   score is skills most listed in today's postings for that role 70, role wording 15 and resume structure 15. You
   also get AI tips, a shortlist of jobs to apply for, and a side-by-side comparison.
 - **Rank with a resume:** choose which saved resume, and which of its skills, ranks your matches.
+- **Tailor a resume to one job, fact-checked:** from a job, pick a resume and Gemini rewrites up to 10 of its most
+  relevant bullet points for that job. Every change is then checked twice against your resume. Plain-code rules
+  check every number, skill, name and leadership word, and a second Gemini request looks for invented results.
+  Each bullet is marked verified, check this (stated elsewhere in your resume), or not in your resume. Only
+  verified bullets are copied, and your resume itself is never changed.
 
 **Stay in control of your data**
 
@@ -279,7 +284,12 @@ disposable local Postgres. CI also requires 90% coverage on the rule modules (`n
   hand. Re-runs never duplicate rows, because saves are keyed on source and external id.
 - **Rules for ranking, AI only where language matters.** Ranking thousands of jobs with a model would be slow,
   expensive, and hard to explain or test. Plain code scores every job in milliseconds, shows its breakdown, and is
-  pinned by unit tests. Gemini only parses preferences, extracts resume skills, writes tips and explains the top 3.
+  pinned by unit tests. Gemini only parses preferences, extracts resume skills, writes tips, explains the top 3
+  and tailors resume bullets.
+- **AI rewrites are checked, not trusted.** A rewritten resume bullet can quietly invent a number, a tool or a
+  "led". So the rewrite is checked by rules that cannot hallucinate: every number, skill, name and leadership word
+  must already be in that bullet. A second, separate Gemini request then looks for claims the rules cannot see,
+  such as an invented result. Anything not in the resume is shown in red and is never included in the copy.
 - **Every Gemini answer is cached.** The free tier has a small daily quota, and the same prompts repeat. Answers are
   stored under `sha256(task | promptVersion | model | input)`, so a repeat costs one database read. Changing a
   prompt or model never serves an old answer.

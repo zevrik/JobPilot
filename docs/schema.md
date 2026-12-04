@@ -17,6 +17,8 @@ erDiagram
   users ||--o{ matches : "receives"
   users ||--o{ resumes : "saves"
   users ||--o{ llm_events : "triggers"
+  matches ||--o{ resume_tailorings : "tailored_for"
+  resumes ||--o{ resume_tailorings : "tailored_from"
 
   sources {
     serial id PK
@@ -136,6 +138,19 @@ erDiagram
     timestamptz updated_at
   }
 
+  resume_tailorings {
+    bigserial id PK
+    uuid user_id FK
+    bigint match_id FK
+    bigint resume_id FK
+    jsonb result
+    integer bullets_total
+    integer bullets_verified
+    integer bullets_check
+    integer bullets_unsupported
+    timestamptz created_at
+  }
+
   llm_cache {
     text key PK
     text task
@@ -174,3 +189,8 @@ erDiagram
   when it moves out; notes are private, at most 2,000 characters. Refresh never prunes a match that has notes.
 - `users.digest_enabled`, `digest_token`, `digest_last_sent_at` (migration 0006): the opt-in weekly email. The
   token identifies the user in the email's unsubscribe link; the timestamp keeps sends at most one per 6 days.
+- `resume_tailorings` (migration 0007): one row per (match, resume), replaced when the same resume is tailored to
+  the same job again. `result` holds the original and rewritten bullets with their fact-check issues. The counts
+  (`bullets_verified`, `bullets_check`, `bullets_unsupported`) count only bullets the AI changed, so
+  `bullets_total` minus their sum is the number left unchanged. Rows are deleted with their user, match or resume.
+  Refresh never prunes a match that has a tailoring.

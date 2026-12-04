@@ -27,6 +27,7 @@ const STORED: { what: string; why: string; kept: string }[] = [
   { what: "What you are looking for (your text and the parsed filters)", why: "Ranking jobs for you", kept: "Until you change it or delete your account" },
   { what: "Your skills and up to 4 resumes (text only; the PDF file is not kept)", why: "Ranking and the resume score", kept: "Until you delete the resume or your account" },
   { what: "Your matches: scores, AI summaries, saved / applied / dismissed, applied dates and your notes", why: "The Matches and Saved pages", kept: "Until you delete your account (untouched matches are replaced as jobs close)" },
+  { what: "Tailored resume bullets for a job, with their fact-check results", why: "Showing a tailoring again without another AI request", kept: "Until you delete the resume, the match or your account" },
   { what: "Weekly email setting and when it was last sent", why: "Sending it at most once a week", kept: "Until you delete your account" },
   { what: "AI usage log: which AI task ran, when, and whether it worked (not the text)", why: "Daily AI limits and reliability", kept: "Kept; on account deletion it is no longer linked to you" },
 ];
@@ -35,7 +36,7 @@ const PROCESSORS: { name: string; role: string; data: string }[] = [
   { name: "Google Firebase Authentication", role: "Sign-in with Google", data: "Your Google account email, name and sign-in records" },
   { name: "Neon (PostgreSQL)", role: "Database", data: "Everything in the table above" },
   { name: "Vercel", role: "Hosting the website", data: "Requests to the site, including standard request logs" },
-  { name: "Google Gemini API", role: "AI features", data: "The text you ask it to work on: your preferences text, resume text (skills and tips), and job details with your skills (match summaries)" },
+  { name: "Google Gemini API", role: "AI features", data: "The text you ask it to work on: your preferences text, resume text (skills, tips and the tailoring fact-check), resume bullet points with job details (tailoring), and job details with your skills (match summaries)" },
   { name: "Resend", role: "Sending the weekly email (only if you turn it on)", data: "Your email address and the email's content" },
   { name: "Sentry", role: "Error reports", data: "Error messages and stack traces only: no request bodies, headers, cookies or user details" },
 ];

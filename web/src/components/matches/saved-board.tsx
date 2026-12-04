@@ -1,6 +1,6 @@
 "use client";
 
-import { Bookmark, CheckCircle2, ExternalLink, NotebookPen, RotateCcw, Send, X, type LucideIcon } from "lucide-react";
+import { Bookmark, CheckCircle2, ExternalLink, NotebookPen, RotateCcw, Send, Wand2, X, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 
@@ -162,6 +162,16 @@ export function SavedBoard() {
                               <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
                               <span className="sr-only">(opens in a new tab)</span>
                             </a>
+                            {status !== "dismissed" && (
+                              <Link
+                                href={`/app/tailor/${m.id}`}
+                                className="inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs font-medium text-primary hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                              >
+                                <Wand2 className="h-3.5 w-3.5" aria-hidden="true" />
+                                Tailor
+                                <span className="sr-only">resume for {m.job.title}</span>
+                              </Link>
+                            )}
                           </div>
                         </Card>
                       </li>

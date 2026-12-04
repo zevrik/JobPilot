@@ -1,6 +1,7 @@
 "use client";
 
-import { CheckCircle2, ExternalLink, Sparkles } from "lucide-react";
+import { CheckCircle2, ExternalLink, Sparkles, Wand2 } from "lucide-react";
+import Link from "next/link";
 
 import { MatchNotes } from "@/components/matches/match-notes";
 import { QualityBadge, ScoreBreakdownBars, ScoreRing } from "@/components/matches/score-visuals";
@@ -62,16 +63,27 @@ export function JobDrawer({
             </div>
           </div>
 
-          <a
-            href={job.applyUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex h-10 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-          >
-            Apply on company site
-            <ExternalLink className="h-4 w-4" aria-hidden="true" />
-            <span className="sr-only">(opens in a new tab)</span>
-          </a>
+          <div className="flex flex-wrap gap-2">
+            <a
+              href={job.applyUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex h-10 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+            >
+              Apply on company site
+              <ExternalLink className="h-4 w-4" aria-hidden="true" />
+              <span className="sr-only">(opens in a new tab)</span>
+            </a>
+            {!readOnly && (
+              <Link
+                href={`/app/tailor/${match.id}`}
+                className="inline-flex h-10 items-center gap-2 rounded-lg border border-border bg-card px-4 text-sm font-medium hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+              >
+                <Wand2 className="h-4 w-4" aria-hidden="true" />
+                Tailor my resume
+              </Link>
+            )}
+          </div>
 
           {/* The demo has no account, so nothing to save notes to. */}
           {!readOnly && <MatchNotes key={match.id} match={match} />}

@@ -25,13 +25,32 @@ import {
   type ResumeTipsInput,
 } from "@/server/llm/prompts/resume-tips";
 import {
+  buildTailorResumePrompt,
+  MAX_TAILOR_INPUT_BULLETS,
+  MAX_TAILOR_JOB_CHARS,
+  TAILOR_RESUME_PROMPT_VERSION,
+  TAILOR_RESUME_SYSTEM,
+  type TailorBulletsInput,
+} from "@/server/llm/prompts/tailor-resume";
+import {
+  buildVerifyTailoringPrompt,
+  MAX_VERIFY_RESUME_CHARS,
+  VERIFY_TAILORING_PROMPT_VERSION,
+  VERIFY_TAILORING_SYSTEM,
+  type VerifyTailoringInput,
+} from "@/server/llm/prompts/verify-tailoring";
+import {
   ExplainMatchOutputSchema,
   ExtractSkillsOutputSchema,
   ParsedPreferencesSchema,
   ResumeTipsOutputSchema,
+  TailorBulletsOutputSchema,
+  VerifyTailoringOutputSchema,
   type ExplainMatchOutput,
   type ParsedPreferences,
   type ResumeTipsOutput,
+  type TailorBulletsOutput,
+  type VerifyTailoringOutput,
 } from "@/server/llm/schemas";
 import { normalizeExtractedSkills } from "@/server/llm/skills-taxonomy";
 
@@ -233,4 +252,59 @@ export function buildFallbackResumeTips(input: ResumeTipsInput): ResumeTipsOutpu
     });
   }
   return { tips: tips.slice(0, 5) };
+}
+
+/** Task E: rewrite resume bullets for one job without adding facts (the result is fact-checked separately). */
+export async function tailorBullets(
+  input: TailorBulletsInput,
+  userId: string | null,
+): Promise<GenerateJsonResult<TailorBulletsOutput>> {
+  const capped: TailorBulletsInput = {
+    job: {
+      title: input.job.title.slice(0, 200),
+      company: input.job.company.slice(0, 200),
+      skills: input.job.skills.slice(0, 30),
+      description: input.job.description.slice(0, MAX_TAILOR_JOB_CHARS),
+    },
+    missingSkills: input.missingSkills.slice(0, 30),
+    bullets: input.bullets.slice(0, MAX_TAILOR_INPUT_BULLETS).map((b) => ({
+      id: b.id,
+      section: b.section,
+      context: b.context ? b.context.slice(0, 120) : null,
+      text: b.text.slice(0, 400),
+    })),
+  };
+  return generateJson({
+    task: "tailorBullets",
+    promptVersion: TAILOR_RESUME_PROMPT_VERSION,
+    input: capped,
+    schema: TailorBulletsOutputSchema,
+    userId,
+    systemInstruction: TAILOR_RESUME_SYSTEM,
+    userPrompt: buildTailorResumePrompt(capped),
+  });
+}
+
+/** Task F: an independent fact-check of rewritten bullets against the original resume. */
+export async function verifyTailoring(
+  input: VerifyTailoringInput,
+  userId: string | null,
+): Promise<GenerateJsonResult<VerifyTailoringOutput>> {
+  const capped: VerifyTailoringInput = {
+    resumeText: input.resumeText.trim().slice(0, MAX_VERIFY_RESUME_CHARS),
+    pairs: input.pairs.slice(0, MAX_TAILOR_INPUT_BULLETS).map((p) => ({
+      id: p.id,
+      original: p.original.slice(0, 400),
+      rewritten: p.rewritten.slice(0, 400),
+    })),
+  };
+  return generateJson({
+    task: "verifyTailoring",
+    promptVersion: VERIFY_TAILORING_PROMPT_VERSION,
+    input: capped,
+    schema: VerifyTailoringOutputSchema,
+    userId,
+    systemInstruction: VERIFY_TAILORING_SYSTEM,
+    userPrompt: buildVerifyTailoringPrompt(capped),
+  });
 }

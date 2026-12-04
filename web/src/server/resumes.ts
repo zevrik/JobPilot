@@ -82,13 +82,13 @@ async function getRow(tx: QueryFn, userId: string, id: number): Promise<ResumeRo
   return rows[0];
 }
 
-/** Text and skills of one resume, for scoring. */
+/** Name, text and skills of one resume, for scoring and tailoring. */
 export async function getResumeForScoring(
   userId: string,
   id: number,
-): Promise<{ text: string; skills: string[] }> {
+): Promise<{ name: string; text: string; skills: string[] }> {
   const row = await getRow(query, userId, id);
-  return { text: row.resume_text, skills: row.extracted_skills };
+  return { name: row.name, text: row.resume_text, skills: row.extracted_skills };
 }
 
 /** Makes a resume the one ranking uses: its text and selected skills go into user_profiles. */

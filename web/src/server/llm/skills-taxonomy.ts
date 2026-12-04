@@ -86,15 +86,16 @@ function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-let cachedFinder: { ci: RegExp | null; cs: RegExp | null; ciLookup: Map<string, string>; order: string[] } | null = null;
+interface SkillFinder {
+  ci: RegExp | null;
+  cs: RegExp | null;
+  ciLookup: Map<string, string>;
+  order: string[];
+}
 
-/**
- * Rule-based skill extraction: whole-word matches of skill names and aliases, the same rules the pipeline
- * uses for job descriptions (pipeline/skills.py). "Go" must match case exactly so the verb "go" is ignored.
- * Used when Gemini is unavailable or over budget.
- */
-export function findSkillsInText(text: string): string[] {
-  if (!text.trim()) return [];
+let cachedFinder: SkillFinder | null = null;
+
+function getFinder(): SkillFinder {
   if (!cachedFinder) {
     const items = getItems();
     const ciLookup = new Map<string, string>();
@@ -121,11 +122,40 @@ export function findSkillsInText(text: string): string[] {
       order: items.map((i) => i.name),
     };
   }
-  const found = new Set<string>();
-  for (const m of text.matchAll(cachedFinder.ci ?? /$^/g)) {
-    const canonical = cachedFinder.ciLookup.get(m[0].toLowerCase());
-    if (canonical) found.add(canonical);
+  return cachedFinder;
+}
+
+export interface SkillMatch {
+  /** Canonical skill name from shared/skills.json, e.g. "AWS". */
+  skill: string;
+  /** The words as written in the text, e.g. "Amazon Web Services". */
+  text: string;
+  start: number;
+  end: number;
+}
+
+/** Every skill mention in the text with its position, in text order (same matching rules as findSkillsInText). */
+export function findSkillMatches(text: string): SkillMatch[] {
+  if (!text.trim()) return [];
+  const finder = getFinder();
+  const out: SkillMatch[] = [];
+  for (const m of text.matchAll(finder.ci ?? /$^/g)) {
+    const skill = finder.ciLookup.get(m[0].toLowerCase());
+    if (skill) out.push({ skill, text: m[0], start: m.index, end: m.index + m[0].length });
   }
-  for (const m of text.matchAll(cachedFinder.cs ?? /$^/g)) found.add(m[0]);
-  return cachedFinder.order.filter((name) => found.has(name));
+  for (const m of text.matchAll(finder.cs ?? /$^/g)) {
+    out.push({ skill: m[0], text: m[0], start: m.index, end: m.index + m[0].length });
+  }
+  return out.sort((a, b) => a.start - b.start);
+}
+
+/**
+ * Rule-based skill extraction: whole-word matches of skill names and aliases, the same rules the pipeline
+ * uses for job descriptions (pipeline/skills.py). "Go" must match case exactly so the verb "go" is ignored.
+ * Used when Gemini is unavailable or over budget.
+ */
+export function findSkillsInText(text: string): string[] {
+  if (!text.trim()) return [];
+  const found = new Set(findSkillMatches(text).map((m) => m.skill));
+  return getFinder().order.filter((name) => found.has(name));
 }

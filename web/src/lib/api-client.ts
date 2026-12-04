@@ -18,6 +18,7 @@ import type {
   ResumesData,
   ResumeUploadResult,
   SavedResume,
+  TailorResult,
 } from "@/lib/api-types";
 import { DEFAULT_FILTERS, filtersToQuery, type MatchFilters } from "@/lib/match-filters";
 
@@ -68,6 +69,7 @@ export const queryKeys = {
   summary: ["matches", "summary"] as const,
   pipeline: ["pipeline-status"] as const,
   resumes: ["resumes"] as const,
+  tailoring: (matchId: number, resumeId: number) => ["tailoring", matchId, resumeId] as const,
 };
 
 function useSignedIn(): boolean {
@@ -348,6 +350,32 @@ export function useExplainMatch() {
       qc.setQueryData<MatchItem>(queryKeys.match(id), (old) => (old ? patch(old) : old));
     },
     onError: onError("Could not explain this match"),
+  });
+}
+
+/** The saved tailoring of a resume for a match, or null (never calls the AI). */
+export function useTailoring(matchId: number, resumeId: number | null) {
+  const enabled = useSignedIn() && resumeId !== null;
+  return useQuery({
+    queryKey: queryKeys.tailoring(matchId, resumeId ?? 0),
+    queryFn: async () =>
+      (await apiFetch<{ tailoring: TailorResult | null }>(`/api/matches/${matchId}/tailor?resumeId=${resumeId}`)).tailoring,
+    enabled,
+  });
+}
+
+/** Tailor a resume to a match with AI and fact-check it; errors are shown on the page, not as a toast. */
+export function useTailorResume(matchId: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (resumeId: number) =>
+      (
+        await apiFetch<{ tailoring: TailorResult }>(`/api/matches/${matchId}/tailor`, {
+          method: "POST",
+          body: JSON.stringify({ resumeId }),
+        })
+      ).tailoring,
+    onSuccess: (data, resumeId) => qc.setQueryData(queryKeys.tailoring(matchId, resumeId), data),
   });
 }
 

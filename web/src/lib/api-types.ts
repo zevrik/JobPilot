@@ -210,3 +210,43 @@ export const EMPTY_PREFERENCES: ParsedPreferences = {
   min_salary: null,
   employment_types: [],
 };
+
+export type TailorIssueKind = "number" | "name" | "skill" | "leadership" | "ai";
+export type TailorStatus = "verified" | "check" | "unsupported";
+
+/** One claim in a rewritten bullet that the original bullet does not make. */
+export interface TailorIssue {
+  phrase: string;
+  kind: TailorIssueKind;
+  /** elsewhere: stated somewhere else in the resume (check it applies); nowhere: not in the resume at all. */
+  where: "elsewhere" | "nowhere";
+  source: "rules" | "ai";
+}
+
+export interface TailoredBullet {
+  id: string;
+  section: "summary" | "experience" | "projects" | "other";
+  /** The role or project line the bullet sits under. */
+  context: string | null;
+  original: string;
+  rewritten: string;
+  changed: boolean;
+  jobKeywords: string[];
+  status: TailorStatus;
+  issues: TailorIssue[];
+}
+
+export interface TailorResult {
+  matchId: number;
+  resumeId: number;
+  resumeName: string;
+  job: { title: string; company: string };
+  bullets: TailoredBullet[];
+  /** Bullets found in the resume (the most relevant ones, at most 10, are tailored). */
+  bulletsFound: number;
+  stats: { verified: number; check: number; unsupported: number; unchanged: number };
+  models: { tailor: string; verify: string | null };
+  verifySkipped: boolean;
+  notice: string | null;
+  createdAt: string;
+}

@@ -11,6 +11,7 @@ erDiagram
   companies ||--o{ jobs : "posts"
   jobs ||--o{ jobs : "canonical_job_id"
   jobs ||--o{ job_flags : "flagged_by"
+  jobs ||--o| job_embeddings : "embedded_as"
   jobs ||--o{ matches : "matched_in"
   users ||--o| user_profiles : "has"
   users ||--o| preferences : "sets"
@@ -72,6 +73,14 @@ erDiagram
     timestamptz created_at
   }
 
+  job_embeddings {
+    bigint job_id PK,FK
+    text model
+    text text_hash
+    vector embedding
+    timestamptz embedded_at
+  }
+
   pipeline_runs {
     bigserial id PK
     timestamptz started_at
@@ -113,6 +122,7 @@ erDiagram
     uuid user_id FK
     bigint job_id FK
     numeric score
+    numeric meaning_score
     jsonb score_breakdown
     jsonb explanation
     text status
@@ -216,3 +226,11 @@ erDiagram
   (saved and dismissed jobs matching the change, of how many), recomputed on the server. Suggestions themselves
   are not stored: an analysis is recomputed on request. Rows are deleted with their user; "Allow again" deletes
   one.
+- `job_embeddings` (migration 0009, needs the `vector` extension): one Gemini embedding per job, `vector(768)`,
+  normalized, written by the nightly pipeline. `model` is the embedding model; similarity queries only compare
+  vectors from the same model. `text_hash` is `job-v1:` plus a hash of the model and the embedded text; a job is
+  re-embedded when the prefix changes (a new text version), not when the posting text changes. No vector index
+  yet: queries compare one profile with at most 2,000 candidate jobs. Rows are deleted with their job.
+- `matches.meaning_score` (migration 0009): 0-100, how close the job's text is to the user's profile, written at
+  refresh next to `score`. Null when the job has no embedding or the profile could not be embedded. It does not
+  affect ranking. The profile vector is not stored in a table; it is cached in `llm_cache` like other AI answers.

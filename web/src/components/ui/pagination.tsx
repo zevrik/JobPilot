@@ -43,8 +43,10 @@ export function Pagination({
     );
     const out = target < 1 || target > totalPages;
     return out ? (
-      <span className={cn(item, disabled)} aria-disabled="true" aria-label={`${text} page`}>
+      // A plain span may not carry aria-label, so the name below the sm breakpoint (icon only) is screen-reader text.
+      <span className={cn(item, disabled)} aria-disabled="true">
         {content}
+        <span className="sr-only sm:hidden">{text} page</span>
       </span>
     ) : (
       <Link href={hrefFor(target)} className={cn(item, idle)} aria-label={`${text} page`} rel={text === "Next" ? "next" : "prev"}>

@@ -65,6 +65,11 @@ postings from public company job boards against it, and every score comes with i
   match summaries name a skill the job does not ask for, and whether instructions hidden in job posts get through.
   From the request log it adds the cache hit rate, response times and tokens per person, with a paid-tier cost
   estimate. Failures are listed with the text that failed.
+- **A meaning score next to the fit score.** The fit score only counts skills from a fixed list of 42, so a Swift,
+  Figma or Salesforce job scores no skill points for anyone. Each card and job drawer also shows a meaning score
+  (0-100): how close the job's text is to your profile and your own words, from Gemini embeddings compared in
+  pgvector. It is shown side by side and does not change the ranking; the report card measures whether it orders
+  jobs better.
 
 **Track your applications**
 
@@ -129,6 +134,9 @@ Measured numbers (jobs collected, duplicates removed, cache hit rate, tests, Lig
 7. **Notify.** If you opted in, a Vercel Cron job emails you new matches each week through Resend.
 8. **Measure.** A hand-started run sends 32 test cases through the real Gemini tasks and plain code scores the
    answers. The result is committed and shown on `/report-card` next to totals from the request log.
+9. **Compare meaning.** After collecting, the nightly job turns each new posting into a Gemini embedding (a list of
+   768 numbers) stored in pgvector. When your matches refresh, your profile is embedded once (cached until it
+   changes) and compared with those vectors to give each job a meaning score next to its fit score.
 
 ```mermaid
 flowchart LR
@@ -194,7 +202,7 @@ bash; on Windows use Git Bash and activate the venv with `.venv/Scripts/activate
 
 ```bash
 git clone https://github.com/zevrik/JobPilot.git && cd JobPilot
-docker run -d --name jobpilot-pg -e POSTGRES_USER=jobpilot -e POSTGRES_PASSWORD=jobpilot -e POSTGRES_DB=jobpilot -p 55432:5432 postgres:16-alpine
+docker run -d --name jobpilot-pg -e POSTGRES_USER=jobpilot -e POSTGRES_PASSWORD=jobpilot -e POSTGRES_DB=jobpilot -p 55432:5432 pgvector/pgvector:pg16
 export DATABASE_URL=postgresql://jobpilot:jobpilot@127.0.0.1:55432/jobpilot
 pnpm --dir db install && node db/migrate.mjs up
 ```
@@ -266,6 +274,11 @@ Secrets live only in `.env*` files (git-ignored), GitHub Secrets and Vercel envi
 | `SENTRY_DSN` | no | Sends errors to Sentry when set |
 | `SENTRY_AUTH_TOKEN` | no | Uploads source maps to Sentry during the Vercel build |
 
+The nightly pipeline also reads `GEMINI_API_KEY` (a GitHub Actions secret) to embed new jobs; without it the step
+is skipped and meaning scores are missing. `EMBED_MAX_JOBS` (default 800) and `EMBED_MAX_SECONDS` (default 1800)
+cap one run. The embedding model and its settings are fixed in [shared/embedding.json](shared/embedding.json), which
+both the pipeline and the web app read, so job and profile vectors always come from the same model.
+
 Production uses `LLM_MODE=live`; preview deployments use `mock`. The weekly email schedule (Mondays 08:00 UTC) is
 in [web/vercel.json](web/vercel.json).
 
@@ -287,7 +300,7 @@ calls live Gemini or sends email.
 any non-local host.
 
 ```bash
-docker run -d --name jobpilot-test-pg -e POSTGRES_USER=jobpilot -e POSTGRES_PASSWORD=jobpilot -e POSTGRES_DB=jobpilot -p 55432:5432 postgres:16-alpine
+docker run -d --name jobpilot-test-pg -e POSTGRES_USER=jobpilot -e POSTGRES_PASSWORD=jobpilot -e POSTGRES_DB=jobpilot -p 55432:5432 pgvector/pgvector:pg16
 DATABASE_URL=postgresql://jobpilot:jobpilot@127.0.0.1:55432/jobpilot node ../db/migrate.mjs up
 pnpm exec playwright install chromium        # or set PW_CHANNEL=chrome to use installed Chrome
 E2E_DATABASE_URL=postgresql://jobpilot:jobpilot@127.0.0.1:55432/jobpilot pnpm test:e2e
@@ -305,8 +318,9 @@ the daily budget, fewer when answers are already cached. It writes
 Gemini: `pnpm test` runs the harness with mock answers to check the scoring, and fails if the committed report
 is not a live run of the current cases and prompt versions.
 
-The pipeline's database tests (`pipeline/tests/test_db.py`) run only when `PIPELINE_TEST_DATABASE_URL` points at a
-disposable local Postgres. CI also requires 90% coverage on the rule modules (`normalize`, `dedupe`, `flags`).
+The pipeline's database tests (`pipeline/tests/test_db.py`, `test_embed.py`) run only when
+`PIPELINE_TEST_DATABASE_URL` points at a disposable local Postgres with pgvector (the `pgvector/pgvector:pg16`
+image). CI also requires 90% coverage on the rule modules (`normalize`, `dedupe`, `flags`).
 
 ---
 
@@ -336,6 +350,10 @@ disposable local Postgres. CI also requires 90% coverage on the rule modules (`n
   filters field by field, and every skill a match summary names must be in the job's skill list or text. The live
   run is started by hand so CI stays free of API keys and costs, and the committed result is tied to a hash of
   the test cases and the prompt versions, so a changed prompt cannot ship with an old score.
+- **Meaning is shown, not yet trusted.** The meaning score sits next to the fit score instead of changing the
+  ranking until the numbers say it helps. The report card scores four ways of ordering 40 labelled jobs: the fit
+  score, plain word overlap with no AI, the meaning score and a blend. The word-overlap baseline is there to be
+  honest: most of the gain comes from reading your own words and the whole posting, not from the AI itself.
 - **Suggested, never silent.** Learning from your choices could quietly change what you see, so it never changes
   a filter on its own. Code finds every pattern and counts it. The AI only chooses among them and words the
   sentence, and it never sees your job history, only the counted patterns with short posting excerpts, marked as
@@ -365,7 +383,12 @@ disposable local Postgres. CI also requires 90% coverage on the rule modules (`n
 - Jobs refresh once a day, so a posting can be up to a day old or already closed.
 - Stale detection trusts the posting date from the board.
 - Skills are matched against a fixed 42-skill list ([shared/skills.json](shared/skills.json)). Other skills do not
-  count towards the score.
+  count towards the fit score; the meaning score reads them but does not change the ranking.
+- Meaning scores need an embedding for each job. The free Gemini tier allows about 50 embedded texts a minute and
+  about 1,000 a day per project, shared by the nightly job (800 a night by default) and profile embeddings. So the
+  existing jobs are covered over about a week, and jobs without an embedding show no meaning score. A busy day can
+  use up the quota; refreshes then show no meaning scores until it resets. A posting edited after it was embedded
+  keeps its first vector. Embedding requests report no token counts, so the cost estimate leaves them out.
 - The resume score needs PDFs with selectable text (no OCR), and finds sections by common English headings.
 - Near-duplicate detection only compares jobs at the same company and location.
 - Live AI is capped by the daily budget (150 calls overall, 20 per user by default). Past the cap, you get
@@ -394,7 +417,7 @@ JobPilot/
   web/          Next.js app: pages, API routes, ranking, Gemini layer, weekly email
   pipeline/     Python job collector (fetch, normalize, dedupe, flag) + Dockerfile + companies.json
   db/           Forward-only SQL migrations and the migration runner
-  shared/       skills.json (the skill list used by both web and pipeline)
+  shared/       skills.json (the skill list) and embedding.json (the embedding model), used by web and pipeline
   docs/         architecture, schema, METRICS, ADRs, brand assets, demo GIF
   docs/agent/   Rules and phase tracker for AI coding agents
   .github/      CI, nightly pipeline and Docker publish workflows

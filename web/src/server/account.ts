@@ -32,7 +32,7 @@ export async function exportUserData(user: AuthenticatedUser) {
       loose,
     ),
     query(
-      `SELECT j.title, c.name AS company, j.apply_url, m.status, m.score, m.score_breakdown, m.filtered_out,
+      `SELECT j.title, c.name AS company, j.apply_url, m.status, m.score, m.score_breakdown, m.meaning_score, m.filtered_out,
               m.filter_reason, m.explanation, m.notes, m.applied_at, m.created_at, m.updated_at
        FROM matches m
        JOIN jobs j ON j.id = m.job_id

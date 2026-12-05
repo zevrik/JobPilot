@@ -158,6 +158,12 @@ export type LlmTaskName =
   | "agentStep"
   | "learnPatterns";
 
+/** Embedding requests (web/src/server/llm/embed.ts): logged and cached like the tasks above, never schema JSON. */
+export type EmbedTaskName = "embedProfile" | "embedJob";
+
+/** Every task name the AI log records. */
+export type LlmEventTask = LlmTaskName | EmbedTaskName;
+
 /** Preference changes JobPilot may suggest from the jobs a user saved and dismissed (see web/src/server/learn/). */
 export const LEARN_CHANGE_KINDS = [
   "avoid_term",

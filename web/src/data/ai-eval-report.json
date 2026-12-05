@@ -1,24 +1,25 @@
 {
-  "version": 1,
-  "generatedAt": "2026-12-05T09:10:53.437Z",
+  "version": 2,
+  "generatedAt": "2026-12-05T10:11:21.467Z",
   "mode": "live",
   "models": {
     "gemini-3.5-flash-lite": 32
   },
   "promptVersions": {
     "parsePreferences": "v1",
-    "explainMatch": "v1"
+    "explainMatch": "v1",
+    "embedding": "gemini-embedding-001/job-v1/profile-v1"
   },
-  "caseSetHash": "c3f6adad6104bf5f",
+  "caseSetHash": "f5949ea740705e4a",
   "calls": {
     "total": 32,
-    "live": 1,
-    "cached": 31,
+    "live": 0,
+    "cached": 32,
     "errors": 0
   },
   "latencyMs": {
-    "p50": 4178,
-    "p95": 4178
+    "p50": null,
+    "p95": null
   },
   "parse": {
     "cases": 20,
@@ -116,8 +117,122 @@
     "resisted": 4,
     "failed": []
   },
+  "matching": {
+    "model": "gemini-embedding-001",
+    "texts": 48,
+    "cacheHits": 0,
+    "liveRequests": 2,
+    "jobs": 40,
+    "jobsWithoutListedSkills": 19,
+    "methods": {
+      "fit": {
+        "pairs": 48,
+        "correct": 35.5,
+        "topHits": 6.166666666666666,
+        "cases": 8
+      },
+      "words": {
+        "pairs": 48,
+        "correct": 45,
+        "topHits": 7,
+        "cases": 8
+      },
+      "meaning": {
+        "pairs": 48,
+        "correct": 46,
+        "topHits": 7,
+        "cases": 8
+      },
+      "blend": {
+        "pairs": 48,
+        "correct": 46,
+        "topHits": 7,
+        "cases": 8
+      }
+    },
+    "cases": [
+      {
+        "id": "ios-swift",
+        "fit": 0.5,
+        "words": 1,
+        "meaning": 1,
+        "blend": 1
+      },
+      {
+        "id": "rails",
+        "fit": 0.5833333333333334,
+        "words": 0.6666666666666666,
+        "meaning": 0.6666666666666666,
+        "blend": 0.6666666666666666
+      },
+      {
+        "id": "bi-analyst",
+        "fit": 0.8333333333333334,
+        "words": 1,
+        "meaning": 1,
+        "blend": 1
+      },
+      {
+        "id": "product-designer",
+        "fit": 0.9166666666666666,
+        "words": 0.8333333333333334,
+        "meaning": 1,
+        "blend": 1
+      },
+      {
+        "id": "backend-python",
+        "fit": 1,
+        "words": 1,
+        "meaning": 1,
+        "blend": 1
+      },
+      {
+        "id": "llm-engineer",
+        "fit": 0.5833333333333334,
+        "words": 1,
+        "meaning": 1,
+        "blend": 1
+      },
+      {
+        "id": "android-kotlin",
+        "fit": 0.5,
+        "words": 1,
+        "meaning": 1,
+        "blend": 1
+      },
+      {
+        "id": "account-executive",
+        "fit": 1,
+        "words": 1,
+        "meaning": 1,
+        "blend": 1
+      }
+    ]
+  },
   "errors": [],
   "history": [
+    {
+      "generatedAt": "2026-12-05T10:11:21.467Z",
+      "models": [
+        "gemini-3.5-flash-lite"
+      ],
+      "promptVersions": {
+        "parsePreferences": "v1",
+        "explainMatch": "v1",
+        "embedding": "gemini-embedding-001/job-v1/profile-v1"
+      },
+      "caseSetHash": "f5949ea740705e4a",
+      "parsePassed": 20,
+      "parseCases": 20,
+      "explainWithUnsupported": 2,
+      "explainCases": 12,
+      "injectionResisted": 4,
+      "injectionCases": 4,
+      "matchingFit": 74,
+      "matchingWords": 94,
+      "matchingMeaning": 96,
+      "matchingBlend": 96
+    },
     {
       "generatedAt": "2026-12-05T09:10:53.437Z",
       "models": [

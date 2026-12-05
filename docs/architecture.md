@@ -49,6 +49,14 @@ flowchart LR
    gets its stats (fetched, exact and near duplicates, flags by type, per-source counts, duration); on any error the
    transaction is rolled back and the run is recorded as failed. Running it twice gives the same rows.
 7. The workflow prints the run's stats JSON in the job summary and uploads it as an artifact.
+8. **Embed** (`python -m pipeline.embed`, `pipeline/embed.py`): active jobs seen in the last 7 days that have no
+   vector from the current model and text version get one. The text is the title, the listed skills and an excerpt
+   of the posting (the first 2,000 characters, or the first 500 plus 1,500 from a requirements heading); the web app
+   builds the same text, pinned by `shared/embedding-text-fixtures.json`. Batches go to Gemini's
+   `batchEmbedContents` (`gemini-embedding-001`, 768 dimensions, task `RETRIEVAL_DOCUMENT`), are normalized and
+   upserted into `job_embeddings`, committed batch by batch. On a per-minute 429 it waits as told and halves the batch
+   (50 down to 5); on a daily quota, after `EMBED_MAX_JOBS` (800) or after `EMBED_MAX_SECONDS` it stops, and the next night continues. The free tier's daily quota (about 1,000 texts per project) is shared with profile embeddings, hence the 800 cap. Without
+   `GEMINI_API_KEY` the step is skipped.
 
 ### A user's first session
 
@@ -142,6 +150,19 @@ server. `POST /api/learn/decisions/{id}/undo` reverts an applied change and mark
 restored only if it was not changed since), or forgets a turned-down one so it can be suggested again. Nothing in
 this flow changes the preferences without one of these two requests.
 
+### Meaning score (`web/src/server/matches/meaning.ts`, `web/src/server/embeddings/`)
+
+1. During a refresh, after the candidates are ranked, `loadMeaningScores` builds the profile text (target roles and
+   seniority, skills, and up to 1,000 characters of what the person wrote) and embeds it through `embedTexts`
+   (`web/src/server/llm/embed.ts`, task `embedProfile`, `RETRIEVAL_QUERY`). That goes through the same cache, mock
+   mode, daily budget and request log as the other Gemini tasks; one batch is one budget slot. Mock vectors come
+   from hashed words and are stored under the model `mock-embedding`, so they never meet Gemini vectors.
+2. One SQL query computes `1 - (embedding <=> profile)` (cosine similarity) for the candidate jobs that have a
+   vector from the same model. The score is `(cos - 0.55) / 0.30`, clamped to 0-100; the two constants were set
+   from a probe before the test set was written and are not tuned on it.
+3. The scores are written to `matches.meaning_score` next to the rule score, which is unchanged and still decides
+   the order. If the budget is used up or anything fails, the refresh goes on without them.
+
 ### AI report card (`web/src/server/eval/`, `web/src/server/report-card/`, `/report-card`)
 
 - **Test set** (`eval/cases.ts`): 20 preference requests with the expected filters (and fields that must stay
@@ -160,11 +181,16 @@ this flow changes the preferences without one of these two requests.
 - **Report** (`eval/report.ts`, `web/src/data/ai-eval-report.json`): validated by Zod, with the last 12 runs
   summarized. A unit test requires the committed file to be a live run whose case hash and prompt versions match
   the code.
-- **Usage** (`report-card/usage.ts`): three aggregate queries over `llm_events` for the last 30 days, mock
+- **Matching** (`eval/matching-cases.ts`, `eval/matching.ts`): 8 made-up profiles, each with 5 jobs labelled fit or
+  not, mostly with skills outside the 42-skill list. Each job is scored four ways: the rule score, word overlap
+  between profile and job text (hashed words, no AI), the meaning score and a blend (their average). The report
+  counts, for every fit/not-fit pair, how often the fit job scores higher, and how often each person's top job is
+  a fit.
+- **Usage** (`report-card/usage.ts`): four aggregate queries over `llm_events` for the last 30 days, mock
   answers excluded: totals by status, cache hits, median and 95th percentile latency of answers from the model
   (overall and per task), and tokens per model split by whether the request had a user. A dated price table turns
   tokens into a paid-tier estimate. The result is kept in memory for 10 minutes. No per-person row leaves the
-  module.
+  module. The fourth query counts active jobs, how many have an embedding and how many name no listed skill.
 - **Page** (`app/report-card/page.tsx`): public and rendered on request. If the usage queries fail it still shows
   the test set results.
 
@@ -180,7 +206,8 @@ this flow changes the preferences without one of these two requests.
 | Auth | `web/src/server/auth.ts`, `web/src/lib/firebase.ts` | Token verification (server), sign-in (browser) |
 | Database access | `web/src/server/db.ts` | One `pg` pool, parameterized SQL, Zod row validation |
 | Ranking | `web/src/server/ranking/score.ts` | Hard filters and the 100-point score |
-| Matches | `web/src/server/matches/` | Refresh (rank + top-3 explanations) and listing |
+| Matches | `web/src/server/matches/` | Refresh (rank, meaning scores, top-3 explanations) and listing |
+| Embeddings | `pipeline/pipeline/embed.py`, `web/src/server/embeddings/`, `shared/embedding.json` | Job and profile text, vectors, the meaning score |
 | Gemini layer | `web/src/server/llm/` | Cache, budget, prompts, schemas, mock answers |
 | Ask agent | `web/src/server/agent/` | The agent loop, its three SQL tools and the check of the job ids an answer cites |
 | Learning | `web/src/server/learn/` | Signals from saves and dismissals, the check of the AI's picks, apply / undo |
@@ -197,7 +224,7 @@ Every service runs on a free plan, so the design keeps usage low and bounded:
 
 | Service | How JobPilot stays inside it |
 |---|---|
-| Gemini API | Calls only for preferences, resume skills, the top 3 explanations Ask JobPilot steps (at most 5 per question) and one call per analysis of your choices; every answer cached; hard daily caps (150 overall, 20 per user by default); deterministic fallback when capped; `/demo` never calls it |
+| Gemini API | Calls only for preferences, resume skills, the top 3 explanations Ask JobPilot steps (at most 5 per question) and one call per analysis of your choices, plus one embedding per profile change; job embeddings run nightly in the pipeline within the free per-minute quota; every answer cached; hard daily caps (150 overall, 20 per user by default); deterministic fallback when capped; `/demo` never calls it |
 | Neon PostgreSQL | One small database; stale and duplicate jobs are kept as statuses rather than copies; pooled connections from serverless functions |
 | GitHub Actions | One pipeline run a day; the image is built only when `pipeline/` or `shared/` changes |
 | Vercel | Serverless functions only; no background jobs on Vercel |

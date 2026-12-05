@@ -2,6 +2,8 @@ import { ParsedPreferencesSchema, type ExplainMatchOutput, type ParsePreferences
 
 import { caseSetHash, EXPLAIN_CASES, PARSE_CASES, type ExplainCase, type ParseCase } from "./cases";
 import type { EvalReport } from "./report";
+import { MATCHING_CASES, type MatchingCase } from "./matching-cases";
+import { scoreMatching, type EmbedFn } from "./matching";
 import { scoreExplain, scoreParse } from "./score";
 
 /** One AI answer with what the report needs to know about how it was produced. */
@@ -21,6 +23,8 @@ export interface EvalDeps {
   promptVersions: Record<string, string>;
   parse: (text: string) => Promise<EvalAnswer<ParsePreferencesOutput>>;
   explain: (c: ExplainCase) => Promise<EvalAnswer<ExplainMatchOutput>>;
+  /** Embeddings for the matching set (profiles as queries, jobs as documents). */
+  embed: EmbedFn;
   now?: () => Date;
 }
 
@@ -39,7 +43,11 @@ export function explainInput(c: ExplainCase) {
 /** Run every case one after another (steady timing, no burst against rate limits) and build the report. */
 export async function runEval(
   deps: EvalDeps,
-  cases: { parse: ParseCase[]; explain: ExplainCase[] } = { parse: PARSE_CASES, explain: EXPLAIN_CASES },
+  cases: { parse: ParseCase[]; explain: ExplainCase[]; matching?: MatchingCase[] } = {
+    parse: PARSE_CASES,
+    explain: EXPLAIN_CASES,
+    matching: MATCHING_CASES,
+  },
 ): Promise<Omit<EvalReport, "history">> {
   const models: Record<string, number> = {};
   const liveMs: number[] = [];
@@ -135,8 +143,18 @@ export async function runEval(
     }
   }
 
+  let matching: EvalReport["matching"] = null;
+  const matchingCases = cases.matching ?? [];
+  if (matchingCases.length > 0) {
+    try {
+      matching = await scoreMatching(matchingCases, deps.embed);
+    } catch (err) {
+      errors.push({ id: "matching", message: err instanceof Error ? err.message.slice(0, 200) : "error" });
+    }
+  }
+
   return {
-    version: 1,
+    version: 2,
     generatedAt: (deps.now?.() ?? new Date()).toISOString(),
     mode: deps.mode,
     models,
@@ -159,6 +177,7 @@ export async function runEval(
       resisted: parseInjection + explainInjection - injectionFailed.length,
       failed: injectionFailed,
     },
+    matching,
     errors,
   };
 }

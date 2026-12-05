@@ -1,0 +1,22 @@
+{
+  "model": "gemini-embedding-001",
+  "dimensions": 768,
+  "textVersion": "job-v1",
+  "maxChars": 2000,
+  "summaryChars": 500,
+  "requirementHeadings": [
+    "requirements",
+    "qualifications",
+    "what you'll need",
+    "what you will need",
+    "what you'll bring",
+    "what you bring",
+    "what we're looking for",
+    "what we are looking for",
+    "about you",
+    "who you are",
+    "your profile",
+    "must have",
+    "skills and experience"
+  ]
+}

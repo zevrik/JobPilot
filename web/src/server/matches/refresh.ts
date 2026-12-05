@@ -6,6 +6,7 @@ import { query, withTransaction } from "@/server/db";
 import { LlmBudgetError } from "@/server/llm/budget";
 import { ParsedPreferencesSchema, type ParsedPreferences } from "@/server/llm/schemas";
 import { buildFallbackExplanation, explainMatch } from "@/server/llm/tasks";
+import { loadMeaningScores } from "@/server/matches/meaning";
 import {
   candidatePriorityTerms,
   filterTermPatternSource,
@@ -30,6 +31,8 @@ export interface RefreshResult {
   inserted: number;
   pruned: number;
   explainedTop: number;
+  /** Candidates that got a meaning score (both the job and the profile have an embedding). */
+  meaningScored: number;
   budgetNotice: string | null;
 }
 
@@ -55,6 +58,7 @@ const CandidateJobRowSchema = z.object({
 
 const PrefRowSchema = z.object({
   parsed: ParsedPreferencesSchema,
+  raw_text: z.string(),
 });
 
 const ProfileSkillsSchema = z.object({
@@ -70,15 +74,18 @@ const TopMatchRowSchema = z.object({
   explanation: z.unknown().nullable(),
 });
 
-/** The user's parsed preferences and ranking skills (defaults when not set yet). */
-export async function loadRankingInputs(userId: string): Promise<{ preferences: ParsedPreferences; userSkills: string[] }> {
+/** The user's parsed preferences, their own words, and ranking skills (defaults when not set yet). */
+export async function loadRankingInputs(
+  userId: string,
+): Promise<{ preferences: ParsedPreferences; userSkills: string[]; rawText: string }> {
   const [prefRows, profileRows] = await Promise.all([
-    query("SELECT parsed FROM preferences WHERE user_id = $1::uuid;", [userId], PrefRowSchema),
+    query("SELECT parsed, raw_text FROM preferences WHERE user_id = $1::uuid;", [userId], PrefRowSchema),
     query("SELECT skills FROM user_profiles WHERE user_id = $1::uuid;", [userId], ProfileSkillsSchema),
   ]);
   return {
     preferences: prefRows[0]?.parsed ?? ParsedPreferencesSchema.parse({}),
     userSkills: profileRows[0]?.skills ?? [],
+    rawText: prefRows[0]?.raw_text ?? "",
   };
 }
 
@@ -213,15 +220,23 @@ export function toRankableJob(row: CandidateJobRow): RankableJob {
  * Shared by POST /api/matches/refresh and the demo seed script.
  */
 export async function refreshMatchesForUser(userId: string, options: RefreshOptions): Promise<RefreshResult> {
-  const { preferences, userSkills } = await loadRankingInputs(userId);
+  const inputs = await loadRankingInputs(userId);
+  const { preferences, userSkills } = inputs;
   const candidates = await loadCandidateJobs(preferences, userSkills, options);
   const now = new Date();
+  // Shown next to the rule-based score; it does not change the ranking.
+  const meaning = await loadMeaningScores(
+    userId,
+    inputs,
+    candidates.map((c) => c.id),
+  );
 
   const jobIds: number[] = [];
   const scores: number[] = [];
   const breakdowns: string[] = [];
   const filteredFlags: boolean[] = [];
   const filterReasons: Array<string | null> = [];
+  const meaningScores: Array<number | null> = [];
 
   for (const row of candidates) {
     const ranked = rankJob(toRankableJob(row), preferences, userSkills, options, now);
@@ -231,6 +246,7 @@ export async function refreshMatchesForUser(userId: string, options: RefreshOpti
     breakdowns.push(JSON.stringify(ranked.scoreBreakdown));
     filteredFlags.push(ranked.filteredOut);
     filterReasons.push(ranked.filterReason);
+    meaningScores.push(meaning.scores.get(row.id) ?? null);
   }
 
   // Write scores in one transaction: update rows that exist, insert only new ones (an upsert
@@ -245,30 +261,31 @@ export async function refreshMatchesForUser(userId: string, options: RefreshOpti
           -- A user's "Show anyway" keeps the job visible; the reason is kept for the UI.
           filtered_out = t.filtered_out AND NOT m.filter_override,
           filter_reason = t.filter_reason,
+          meaning_score = t.meaning_score,
           -- Inputs (preferences, skills, job) may have changed; identical inputs re-explain from llm_cache.
           explanation = NULL,
           updated_at = now()
-      FROM unnest($2::bigint[], $3::numeric[], $4::jsonb[], $5::boolean[], $6::text[])
-        AS t(job_id, score, score_breakdown, filtered_out, filter_reason)
+      FROM unnest($2::bigint[], $3::numeric[], $4::jsonb[], $5::boolean[], $6::text[], $7::numeric[])
+        AS t(job_id, score, score_breakdown, filtered_out, filter_reason, meaning_score)
       WHERE m.user_id = $1::uuid AND m.job_id = t.job_id
       RETURNING m.filtered_out;
       `,
-      [userId, jobIds, scores, breakdowns, filteredFlags, filterReasons],
+      [userId, jobIds, scores, breakdowns, filteredFlags, filterReasons, meaningScores],
       rowSchema,
     );
     const inserted = await tx(
       `
-      INSERT INTO matches (user_id, job_id, score, score_breakdown, status, filtered_out, filter_reason)
-      SELECT $1::uuid, t.job_id, t.score, t.score_breakdown, 'new', t.filtered_out, t.filter_reason
-      FROM unnest($2::bigint[], $3::numeric[], $4::jsonb[], $5::boolean[], $6::text[])
-        AS t(job_id, score, score_breakdown, filtered_out, filter_reason)
+      INSERT INTO matches (user_id, job_id, score, score_breakdown, status, filtered_out, filter_reason, meaning_score)
+      SELECT $1::uuid, t.job_id, t.score, t.score_breakdown, 'new', t.filtered_out, t.filter_reason, t.meaning_score
+      FROM unnest($2::bigint[], $3::numeric[], $4::jsonb[], $5::boolean[], $6::text[], $7::numeric[])
+        AS t(job_id, score, score_breakdown, filtered_out, filter_reason, meaning_score)
       WHERE NOT EXISTS (
         SELECT 1 FROM matches m WHERE m.user_id = $1::uuid AND m.job_id = t.job_id
       )
       ON CONFLICT (user_id, job_id) DO NOTHING
       RETURNING filtered_out;
       `,
-      [userId, jobIds, scores, breakdowns, filteredFlags, filterReasons],
+      [userId, jobIds, scores, breakdowns, filteredFlags, filterReasons, meaningScores],
       rowSchema,
     );
     // Drop untouched matches whose job is no longer a candidate; keep anything the user acted on (wrote notes on,
@@ -363,6 +380,7 @@ export async function refreshMatchesForUser(userId: string, options: RefreshOpti
     inserted: written.inserted,
     pruned: written.pruned,
     explainedTop: explainedCount,
+    meaningScored: meaning.scores.size,
     budgetNotice: budgetExceeded
       ? "Daily Gemini quota reached; deterministic fallback explanations were used."
       : null,

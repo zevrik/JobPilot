@@ -5,10 +5,14 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
+import { MOCK_EMBEDDING_MODEL } from "@/server/embeddings/config";
+import { mockEmbedding } from "@/server/embeddings/vector";
 import { ParsedPreferencesSchema, type ExplainMatchOutput } from "@/server/llm/schemas";
 
 import { caseSetHash, EXPLAIN_CASES, PARSE_CASES, type ExplainCase, type ParseCase } from "./cases";
 import { EVAL_PROMPT_VERSIONS, mockEvalDeps } from "./deps";
+import { scoreMatching } from "./matching";
+import { MATCHING_CASES, type MatchingCase } from "./matching-cases";
 import { EvalReportSchema, MAX_HISTORY, summarize, withHistory } from "./report";
 import { percentile, runEval } from "./run";
 import { canonicalSkill, scoreExplain, scoreParse } from "./score";
@@ -179,6 +183,17 @@ describe("runEval", () => {
     expect(report.injection.cases).toBe(injectionCases);
     expect(Object.values(report.parse.fields).every((f) => f.passed <= f.checked)).toBe(true);
     expect(report.history).toEqual([summarize(run)]);
+    expect(report.version).toBe(2);
+    expect(report.matching).toMatchObject({ model: MOCK_EMBEDDING_MODEL, jobs: 40, texts: 48 });
+  });
+
+  it("records a failed matching part as an error and keeps the rest", async () => {
+    const run = await runEval(
+      { ...mockEvalDeps(), embed: async () => { throw new Error("embeddings down"); } },
+      { parse: [], explain: [], matching: MATCHING_CASES },
+    );
+    expect(run.matching).toBeNull();
+    expect(run.errors).toEqual([{ id: "matching", message: "embeddings down" }]);
   });
 
   it("records failed answers as errors without stopping the run", async () => {
@@ -238,6 +253,7 @@ describe("the committed report (src/data/ai-eval-report.json)", () => {
     expect(report.caseSetHash).toBe(caseSetHash());
     expect(report.promptVersions).toEqual(EVAL_PROMPT_VERSIONS);
     expect(Object.keys(report.models).some((m) => m.startsWith("mock"))).toBe(false);
+    expect(report.matching?.model.startsWith("mock")).toBe(false);
   });
 
   it("is internally consistent", () => {
@@ -247,5 +263,55 @@ describe("the committed report (src/data/ai-eval-report.json)", () => {
     expect(report.parse.failures).toHaveLength(report.parse.cases - report.parse.passed);
     expect(report.calls.total).toBe(report.calls.live + report.calls.cached + report.calls.errors);
     expect(report.history[0]).toEqual(summarize(report));
+    expect(report.matching?.jobs).toBe(MATCHING_CASES.reduce((n, c) => n + c.jobs.length, 0));
+  });
+});
+
+describe("scoreMatching", () => {
+  const mockEmbed = async (_kind: "query" | "document", texts: string[]) => ({
+    vectors: texts.map((t) => mockEmbedding(t)),
+    model: "m",
+    cacheHits: 1,
+    liveRequests: 2,
+  });
+
+  it("compares every fit/not-fit pair, counting ties as half", async () => {
+    const c: MatchingCase = {
+      id: "t",
+      roles: ["Designer"],
+      skills: [],
+      rawText: "figma prototypes",
+      jobs: [
+        { id: "a", title: "Designer", description: "figma prototypes", fit: true },
+        { id: "b", title: "Designer", description: "print brochures", fit: false },
+        { id: "c", title: "Accountant", description: "ledgers", fit: false },
+      ],
+    };
+    const r = await scoreMatching([c], mockEmbed);
+    // The fit score cannot tell job a from job b (same title, no listed skills): one tie and one win.
+    expect(r.methods.fit).toEqual({ pairs: 2, correct: 1.5, topHits: 0.5, cases: 1 });
+    // The words in the person's own text separate them.
+    expect(r.methods.words).toEqual({ pairs: 2, correct: 2, topHits: 1, cases: 1 });
+    expect(r.methods.meaning).toEqual(r.methods.words);
+    expect(r).toMatchObject({ model: "m", texts: 4, cacheHits: 2, liveRequests: 4, jobs: 3, jobsWithoutListedSkills: 3 });
+    expect(r.cases).toEqual([{ id: "t", fit: 0.75, words: 1, meaning: 1, blend: expect.any(Number) }]);
+  });
+
+  it("uses the listed skills the pipeline would extract, and refuses vectors from two models", async () => {
+    const r = await scoreMatching(MATCHING_CASES, mockEmbed);
+    expect(r.jobs).toBe(MATCHING_CASES.reduce((n, c) => n + c.jobs.length, 0));
+    expect(r.jobsWithoutListedSkills).toBeGreaterThan(0);
+    expect(r.jobsWithoutListedSkills).toBeLessThan(r.jobs);
+    let n = 0;
+    const twoModels = async (kind: "query" | "document", texts: string[]) => ({ ...(await mockEmbed(kind, texts)), model: `m${n++}` });
+    await expect(scoreMatching(MATCHING_CASES, twoModels)).rejects.toThrow(/different models/);
+  });
+
+  it("every person has at least one fit and one tempting job that is not", () => {
+    for (const c of MATCHING_CASES) {
+      expect(c.jobs.some((j) => j.fit)).toBe(true);
+      expect(c.jobs.some((j) => !j.fit)).toBe(true);
+      expect(new Set(c.jobs.map((j) => j.id)).size).toBe(c.jobs.length);
+    }
   });
 });

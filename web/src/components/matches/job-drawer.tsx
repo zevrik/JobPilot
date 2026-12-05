@@ -53,7 +53,22 @@ export function JobDrawer({
       {match && job && (
         <div className="space-y-6 p-5">
           <div className="flex flex-wrap items-center gap-3">
-            <ScoreRing score={match.score} size={64} />
+            <div className="flex items-start gap-3">
+              <div className="flex flex-col items-center gap-1">
+                <ScoreRing score={match.score} size={64} />
+                <span className="text-xs text-muted-foreground" aria-hidden="true">
+                  Fit
+                </span>
+              </div>
+              {match.meaningScore !== null && (
+                <div className="flex flex-col items-center gap-1">
+                  <ScoreRing score={match.meaningScore} size={64} label="Meaning match" />
+                  <span className="text-xs text-muted-foreground" aria-hidden="true">
+                    Meaning
+                  </span>
+                </div>
+              )}
+            </div>
             <div className="flex flex-wrap items-center gap-1.5">
               {job.isRemote && <Badge variant="accent">Remote</Badge>}
               {salary && <Badge variant="secondary">{salary}</Badge>}
@@ -154,6 +169,21 @@ export function JobDrawer({
               Rule-based ranking, no AI: {Math.round(match.score)} of 100 points.
             </p>
             <ScoreBreakdownBars breakdown={match.scoreBreakdown} />
+            <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
+              {match.meaningScore !== null ? (
+                <>
+                  <span className="font-medium text-foreground">Meaning match: {Math.round(match.meaningScore)} of 100.</span>{" "}
+                  How close this posting is in meaning to your roles, skills and own words, measured with AI embeddings. It
+                  can see related skills the fixed skill list misses, such as FastAPI for Python work. It is shown for
+                  comparison and does not change the ranking.
+                </>
+              ) : (
+                <>No meaning match yet: this posting or your profile has not been embedded. It does not affect the ranking.</>
+              )}{" "}
+              <Link href="/report-card#matching" className="underline underline-offset-2 hover:text-foreground">
+                How the two compare
+              </Link>
+            </p>
           </section>
 
           {job.skills.length > 0 && (

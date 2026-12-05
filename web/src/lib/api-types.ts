@@ -145,6 +145,8 @@ export interface MatchItem {
   jobId: number;
   score: number;
   scoreBreakdown: Partial<ScoreBreakdown>;
+  /** 0-100: how close the job is in meaning to your profile (AI embeddings), or null when not available. Not used for ranking. */
+  meaningScore: number | null;
   explanation: Explanation | null;
   status: MatchStatus;
   filteredOut: boolean;

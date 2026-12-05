@@ -9,12 +9,16 @@ import type { QueryFn } from "@/server/db";
 
 import { clearAiUsageCache, getAiUsage, loadAiUsage, PRICING } from "./usage";
 
-type Rows = { totals: unknown[]; tasks: unknown[]; models: unknown[] };
+type Rows = { totals: unknown[]; tasks: unknown[]; models: unknown[]; jobs?: unknown[] };
 
 /** A query function that answers each of the three report queries with the given rows, parsed by the real schemas. */
 function fakeQuery(rows: Rows, seen: string[] = []): QueryFn {
   return (async (sql: string, params: unknown[], schema: { parse: (r: unknown) => unknown }) => {
     seen.push(sql);
+    if (sql.includes("job_embeddings")) {
+      expect(params).toEqual(["gemini-embedding-001"]);
+      return (rows.jobs ?? [{ active: "10", embedded: "4", without_listed_skills: "5" }]).map((r) => schema.parse(r));
+    }
     expect(params).toEqual([30]);
     const pick = sql.includes("GROUP BY task") ? rows.tasks : sql.includes("GROUP BY model") ? rows.models : rows.totals;
     return pick.map((r) => schema.parse(r));
@@ -64,13 +68,14 @@ describe("loadAiUsage", () => {
       models: ["gemini-3.5-flash", "gemini-3.5-flash-lite"],
       // A model with no tokens needs no price.
       unpricedModels: [],
+      jobs: { active: 10, embedded: 4, withoutListedSkills: 5, model: "gemini-embedding-001" },
     });
     const price = PRICING.perMillionTokens["gemini-3.5-flash-lite"];
     const userUsd = (40000 * price.input + 8000 * price.output) / 1e6;
     expect(usage.perUser).toEqual({ input: 10000, output: 2000, estUsd: userUsd / 4 });
     expect(usage.estUsdTotal).toBeCloseTo((50000 * price.input + 10000 * price.output) / 1e6, 10);
     // Mock answers never count, and only aggregates are read.
-    for (const sql of seen) {
+    for (const sql of seen.filter((q) => !q.includes("job_embeddings"))) {
       expect(sql).toContain("model NOT LIKE 'mock%'");
       expect(sql).not.toMatch(/SELECT\s+\*/i);
     }
@@ -111,8 +116,8 @@ describe("getAiUsage", () => {
     queryMock.mockImplementation(fakeQuery({ totals: [totals], tasks: [], models: [] }));
     await getAiUsage(0);
     await getAiUsage(9 * 60 * 1000);
-    expect(queryMock).toHaveBeenCalledTimes(3);
+    expect(queryMock).toHaveBeenCalledTimes(4);
     await getAiUsage(11 * 60 * 1000);
-    expect(queryMock).toHaveBeenCalledTimes(6);
+    expect(queryMock).toHaveBeenCalledTimes(8);
   });
 });

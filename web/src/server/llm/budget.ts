@@ -4,7 +4,7 @@ import { z } from "zod";
 
 import { getServerEnv } from "@/lib/env";
 import { query, withTransaction } from "@/server/db";
-import type { LlmTaskName } from "@/server/llm/schemas";
+import type { LlmEventTask } from "@/server/llm/schemas";
 
 export type LlmEventStatus = "ok" | "error" | "budget_blocked" | "fallback_used";
 
@@ -52,7 +52,7 @@ export interface BudgetSnapshot {
 
 export interface LlmEventFields {
   userId: string | null;
-  task: LlmTaskName;
+  task: LlmEventTask;
   model: string;
   promptVersion: string;
 }

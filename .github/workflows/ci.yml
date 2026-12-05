@@ -68,7 +68,8 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:16-alpine
+        # pgvector: migration 0009 enables the vector extension.
+        image: pgvector/pgvector:pg16
         env:
           POSTGRES_USER: jobpilot
           POSTGRES_PASSWORD: jobpilot
@@ -138,7 +139,8 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:16-alpine
+        # pgvector: migration 0009 enables the vector extension.
+        image: pgvector/pgvector:pg16
         env:
           POSTGRES_USER: jobpilot
           POSTGRES_PASSWORD: jobpilot

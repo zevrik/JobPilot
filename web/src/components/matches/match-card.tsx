@@ -2,7 +2,7 @@
 
 import { Bookmark, BookmarkCheck, MapPin, Sparkles, Wifi, X } from "lucide-react";
 
-import { QualityBadge, ScoreRing } from "@/components/matches/score-visuals";
+import { MeaningCaption, QualityBadge, ScoreRing } from "@/components/matches/score-visuals";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -42,7 +42,10 @@ export function MatchCard({
   return (
     <Card className="p-4 sm:p-5" aria-labelledby={titleId} role="article">
       <div className="flex gap-4">
-        <ScoreRing score={match.score} />
+        <div className="flex shrink-0 flex-col items-center gap-1">
+          <ScoreRing score={match.score} />
+          <MeaningCaption value={match.meaningScore} />
+        </div>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
             <div className="min-w-0">

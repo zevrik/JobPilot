@@ -41,6 +41,17 @@ export function ScoreRing({ score, size = 56, label = "Fit score" }: { score: nu
   );
 }
 
+/** Small "Meaning 74" caption under a fit-score ring; nothing when there is no meaning score. */
+export function MeaningCaption({ value }: { value: number | null }) {
+  if (value === null) return null;
+  return (
+    <span className="text-xs tabular-nums text-muted-foreground">
+      Meaning {Math.round(value)}
+      <span className="sr-only"> out of 100</span>
+    </span>
+  );
+}
+
 const QUALITY_STYLE = {
   good: { icon: CheckCircle2, cls: "bg-success-soft text-success" },
   check: { icon: AlertTriangle, cls: "bg-warning-soft text-warning" },

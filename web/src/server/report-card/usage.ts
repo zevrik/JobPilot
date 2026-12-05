@@ -3,6 +3,7 @@ import "server-only";
 import { z } from "zod";
 
 import { query, type QueryFn } from "@/server/db";
+import { EMBEDDING } from "@/server/embeddings/config";
 
 /**
  * Gemini list prices in US dollars per million tokens (standard tier, paid), checked on the date below. JobPilot runs
@@ -45,6 +46,8 @@ const TaskRow = z.object({
   p50: numOrNull,
   p95: numOrNull,
 });
+
+const JobsRow = z.object({ active: num, embedded: num, without_listed_skills: num });
 
 const ModelRow = z.object({
   model: z.string(),
@@ -90,6 +93,8 @@ export interface AiUsage {
   models: string[];
   unpricedModels: string[];
   pricing: { asOf: string; source: string };
+  /** Jobs ranked today (active, listed in the last 7 days): how many have a meaning vector, and how many name none of the 42 listed skills. */
+  jobs: { active: number; embedded: number; withoutListedSkills: number; model: string };
 }
 
 const WINDOW = `created_at > now() - make_interval(days => $1) AND model NOT LIKE 'mock%'`;
@@ -166,6 +171,20 @@ export async function loadAiUsage(
     [days],
     ModelRow,
   );
+  const jobRows = await run(
+    `
+      SELECT
+        count(*) AS active,
+        count(je.job_id) AS embedded,
+        count(*) FILTER (WHERE cardinality(j.skills) = 0) AS without_listed_skills
+      FROM jobs j
+      LEFT JOIN job_embeddings je ON je.job_id = j.id AND je.model = $1
+      WHERE j.status = 'active' AND j.last_seen_at >= now() - interval '7 days';
+      `,
+    [EMBEDDING.model],
+    JobsRow,
+  );
+  const jobs = jobRows[0] ?? { active: 0, embedded: 0, without_listed_skills: 0 };
 
   const t =
     totalsRows[0] ??
@@ -235,6 +254,7 @@ export async function loadAiUsage(
     models: modelRows.map((r) => r.model),
     unpricedModels,
     pricing: { asOf: PRICING.asOf, source: PRICING.source },
+    jobs: { active: jobs.active, embedded: jobs.embedded, withoutListedSkills: jobs.without_listed_skills, model: EMBEDDING.model },
   };
 }
 

@@ -10,6 +10,8 @@ import { createHash } from "node:crypto";
 import type { ParsedPreferences, WorkModeSchema } from "@/server/llm/schemas";
 import type { z } from "zod";
 
+import { MATCHING_CASES } from "./matching-cases";
+
 type WorkMode = z.infer<typeof WorkModeSchema>;
 
 /** Fields a parse case can check. Lists are "must contain", compared without case; `empty` fields must be empty. */
@@ -423,5 +425,5 @@ export const EXPLAIN_CASES: ExplainCase[] = [
 
 /** Fingerprint of the test set; the committed report must carry the current one. */
 export function caseSetHash(): string {
-  return createHash("sha256").update(JSON.stringify({ PARSE_CASES, EXPLAIN_CASES })).digest("hex").slice(0, 16);
+  return createHash("sha256").update(JSON.stringify({ PARSE_CASES, EXPLAIN_CASES, MATCHING_CASES })).digest("hex").slice(0, 16);
 }

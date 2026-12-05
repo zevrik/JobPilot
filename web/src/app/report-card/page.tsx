@@ -28,6 +28,9 @@ const TASK_NAMES: Record<string, string> = {
   learnPatterns: "Suggested filter changes",
   extractSkills: "Skills from a resume",
   resumeTips: "Resume tips",
+  embedProfile: "Meaning match (your profile)",
+  embedJob: "Meaning match (test set jobs)",
+  embedding: "Embeddings",
 };
 
 const FIELD_NAMES: Record<string, string> = {
@@ -43,6 +46,13 @@ const FIELD_NAMES: Record<string, string> = {
   excluded_companies: "Companies to avoid",
   employment_types: "Employment types",
 };
+
+const METHODS = [
+  ["fit", "Fit score (rules; what ranks jobs today)"],
+  ["words", "Word overlap (plain code, no AI)"],
+  ["meaning", "Meaning score (Gemini embeddings)"],
+  ["blend", "Average of fit and meaning"],
+] as const;
 
 const dateTime = (iso: string) =>
   new Intl.DateTimeFormat("en-GB", { dateStyle: "long", timeStyle: "short", timeZone: "UTC" }).format(new Date(iso)) + " UTC";
@@ -134,6 +144,73 @@ function Table({
 const Code = ({ children }: { children: ReactNode }) => (
   <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-[13px] text-foreground">{children}</code>
 );
+
+type Matching = NonNullable<typeof report.matching>;
+
+/** Plain-language verdict computed from the numbers, so it stays true after every run. */
+function matchingVerdict(m: Matching): string {
+  const share = (k: "fit" | "words" | "meaning") => percent(m.methods[k].correct, m.methods[k].pairs) ?? 0;
+  const [fit, words, meaning] = [share("fit"), share("words"), share("meaning")];
+  const first =
+    meaning > fit
+      ? `The meaning score puts ${meaning}% of pairs in the right order, against ${fit}% for the fit score.`
+      : `The meaning score puts ${meaning}% of pairs in the right order, no better than the fit score (${fit}%).`;
+  const second =
+    meaning > words
+      ? ` Plain word overlap between your text and the posting, with no AI, gets ${words}%: most of the gain comes from reading your own words and the whole posting, and the AI adds ${meaning - words} points on this small set.`
+      : meaning === words
+        ? ` Plain word overlap, with no AI, gets the same ${words}%, so on this set the gain comes from reading your own words and the whole posting, not from the AI.`
+        : ` Plain word overlap, with no AI, does better (${words}%) on this set.`;
+  return first + second;
+}
+
+function MatchingResults({ matching, jobs }: { matching: Matching; jobs: AiUsage["jobs"] | null }) {
+  return (
+    <>
+      <p>
+        The fit score that ranks your jobs is plain code: it compares the posting&apos;s title and its skills from a fixed list
+        of 42 with yours. A posting that names none of those skills gets no skill points
+        {jobs ? ` (${int(jobs.withoutListedSkills)} of the ${int(jobs.active)} jobs ranked today)` : ""}. The meaning score
+        compares an AI embedding of your profile (target roles, skills and what you wrote) with one of the posting, so it
+        can connect Swift to iOS work or Looker to dashboards. It is shown next to the fit score and does not change the
+        ranking.
+      </p>
+      <p>
+        The test: {matching.cases.length} made-up people, each with 5 made-up jobs labelled as a fit or not, including a
+        tempting wrong one that shares a title word or a listed skill ({matching.jobsWithoutListedSkills} of the{" "}
+        {matching.jobs} jobs name none of the 42 skills). When one job fits and another does not, how often does each score
+        put the fitting job higher? A tie counts as half.
+      </p>
+      <Table
+        label="How often each score orders a fitting job above one that does not fit"
+        head={["Score", "Pairs in the right order", "Top pick is a fit"]}
+        minWidth="30rem"
+        rows={METHODS.map(([key, name]) => [
+          name,
+          pct(matching.methods[key].correct, matching.methods[key].pairs),
+          `${Math.round(matching.methods[key].topHits * 10) / 10} of ${matching.methods[key].cases}`,
+        ])}
+      />
+      <p>
+        <strong>{matchingVerdict(matching)}</strong> The labels are the developer&apos;s judgement and the set is small, so the
+        ranking only changes if the meaning score keeps winning here and on real saves and dismissals.
+      </p>
+      <Table
+        label="Pairs in the right order, by person"
+        head={["Person", "Fit", "Words", "Meaning", "Average"]}
+        minWidth="30rem"
+        rows={matching.cases.map((c) => [c.id, pct(c.fit * 100, 100), pct(c.words * 100, 100), pct(c.meaning * 100, 100), pct(c.blend * 100, 100)])}
+      />
+      <p>
+        Embeddings from {matching.model}: {matching.texts} texts, {matching.liveRequests} requests during the run,{" "}
+        {matching.cacheHits} from the cache.
+        {jobs
+          ? ` In the app, ${int(jobs.embedded)} of the ${int(jobs.active)} jobs ranked today have a meaning vector so far; the nightly job collector adds the rest in batches.`
+          : ""}
+      </p>
+    </>
+  );
+}
 
 async function loadUsage(): Promise<AiUsage | null> {
   try {
@@ -291,6 +368,14 @@ export default async function ReportCardPage() {
           )}
         </Section>
 
+        <Section id="matching" title="Matching: rule score and meaning score">
+          {report.matching ? (
+            <MatchingResults matching={report.matching} jobs={usage?.jobs ?? null} />
+          ) : (
+            <p>The matching part of the last run failed, so there are no results for it.</p>
+          )}
+        </Section>
+
         <Section id="usage" title={`Real use, last ${usage?.windowDays ?? 30} days`}>
           {usage ? (
             <>
@@ -315,7 +400,8 @@ export default async function ReportCardPage() {
                 the AI, averaging{" "}
                 {usage.perUser ? `${int(usage.perUser.input)} input and ${int(usage.perUser.output)} output tokens each` : "no tokens"}.
                 Requests not tied to a person (the test set) used {int(usage.tokens.other.input)} input and{" "}
-                {int(usage.tokens.other.output)} output tokens.{" "}
+                {int(usage.tokens.other.output)} output tokens. Embedding requests report no token counts, so they appear
+                only as requests.{" "}
                 {usage.estUsdTotal !== null
                   ? `At paid-tier list prices that would be about ${usd(usage.estUsdTotal)} in total.`
                   : `There is no price on file for ${usage.unpricedModels.join(", ")}, so no estimate is given.`}{" "}
@@ -365,8 +451,8 @@ export default async function ReportCardPage() {
         <Section id="history" title="Past runs">
           <Table
             label="Results of past test set runs, newest first"
-            head={["Run", "Model", "Preferences right", "Summaries with an unasked skill", "Injection resisted"]}
-            minWidth="40rem"
+            head={["Run", "Model", "Preferences right", "Summaries with an unasked skill", "Injection resisted", "Pairs right: fit / meaning"]}
+            minWidth="48rem"
             textCols={2}
             rows={report.history.map((h) => [
               date(h.generatedAt),
@@ -374,6 +460,7 @@ export default async function ReportCardPage() {
               `${h.parsePassed} / ${h.parseCases}`,
               `${h.explainWithUnsupported} / ${h.explainCases}`,
               `${h.injectionResisted} / ${h.injectionCases}`,
+              h.matchingFit != null && h.matchingMeaning != null ? `${h.matchingFit}% / ${h.matchingMeaning}%` : "–",
             ])}
           />
         </Section>

@@ -26,7 +26,7 @@ const STORED: { what: string; why: string; kept: string }[] = [
   { what: "Email address and name from your Google account", why: "Sign-in, and the weekly email if you turn it on", kept: "Until you delete your account" },
   { what: "What you are looking for (your text and the parsed filters)", why: "Ranking jobs for you", kept: "Until you change it or delete your account" },
   { what: "Your skills and up to 4 resumes (text only; the PDF file is not kept)", why: "Ranking and the resume score", kept: "Until you delete the resume or your account" },
-  { what: "Your matches: scores, AI summaries, saved / applied / dismissed, applied dates and your notes", why: "The Matches and Saved pages", kept: "Until you delete your account (untouched matches are replaced as jobs close)" },
+  { what: "Your matches: scores (fit and meaning), AI summaries, saved / applied / dismissed, applied dates and your notes", why: "The Matches and Saved pages", kept: "Until you delete your account (untouched matches are replaced as jobs close)" },
   { what: "Tailored resume bullets for a job, with their fact-check results", why: "Showing a tailoring again without another AI request", kept: "Until you delete the resume, the match or your account" },
   { what: "Your decisions on suggested filter changes (applied, not for me, undone), with the job counts behind each", why: "Not suggesting the same change twice, and letting you undo it", kept: "Until you undo it or delete your account" },
   { what: "Weekly email setting and when it was last sent", why: "Sending it at most once a week", kept: "Until you delete your account" },
@@ -37,7 +37,7 @@ const PROCESSORS: { name: string; role: string; data: string }[] = [
   { name: "Google Firebase Authentication", role: "Sign-in with Google", data: "Your Google account email, name and sign-in records" },
   { name: "Neon (PostgreSQL)", role: "Database", data: "Everything in the table above" },
   { name: "Vercel", role: "Hosting the website", data: "Requests to the site, including standard request logs" },
-  { name: "Google Gemini API", role: "AI features", data: "The text you ask it to work on: your preferences text, resume text (skills, tips and the tailoring fact-check), resume bullet points with job details (tailoring), job details with your skills (match summaries), your Ask JobPilot questions with your skills, preferences and the details of matching jobs (Ask JobPilot), and, for suggested filter changes, your current filters with words, skills and companies that are common in the jobs you save or dismiss, with counts and short excerpts from those postings" },
+  { name: "Google Gemini API", role: "AI features", data: "The text you ask it to work on: your preferences text, resume text (skills, tips and the tailoring fact-check), resume bullet points with job details (tailoring), job details with your skills (match summaries), your Ask JobPilot questions with your skills, preferences and the details of matching jobs (Ask JobPilot), and, for suggested filter changes, your current filters with words, skills and companies that are common in the jobs you save or dismiss, with counts and short excerpts from those postings, and, for the meaning score, your target roles, skills and the start of your preferences text" },
   { name: "Resend", role: "Sending the weekly email (only if you turn it on)", data: "Your email address and the email's content" },
   { name: "Sentry", role: "Error reports", data: "Error messages and stack traces only: no request bodies, headers, cookies or user details" },
 ];
@@ -105,7 +105,7 @@ export default function PrivacyPage() {
           <p>
             <strong>AI response cache.</strong> To save cost, AI answers are stored under a one-way fingerprint of the input,
             with no link to any account. A cached answer can contain details from what was sent (for example a list of
-            skills, or the search words and answer for an Ask JobPilot question). Ask JobPilot questions are not otherwise
+            skills, the search words and answer for an Ask JobPilot question, or the list of numbers that describes your profile for the meaning score). Ask JobPilot questions are not otherwise
             stored on the server. The cache has no automatic expiry yet.
           </p>
         </Section>

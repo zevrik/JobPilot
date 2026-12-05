@@ -18,7 +18,7 @@ const REPORT_PATH = path.join(process.cwd(), "src", "data", "ai-eval-report.json
 async function main() {
   const { runEval, explainInput } = await import("@/server/eval/run");
   const { EVAL_PROMPT_VERSIONS, mockEvalDeps } = await import("@/server/eval/deps");
-  const { EvalReportSchema, withHistory, percent } = await import("@/server/eval/report");
+  const { EvalReportSchema, PreviousHistorySchema, withHistory, percent } = await import("@/server/eval/report");
 
   let deps = mockEvalDeps();
   if (live) {
@@ -26,6 +26,7 @@ async function main() {
       if (!process.env[name]) throw new Error(`${name} must be set in web/.env.local for a live run.`);
     }
     const { explainMatch, parsePreferences } = await import("@/server/llm/tasks");
+    const { embedTexts } = await import("@/server/llm/embed");
     const timed = async <T,>(fn: () => Promise<{ data: T; model: string; cacheHit: boolean }>) => {
       const start = Date.now();
       const res = await fn();
@@ -36,6 +37,10 @@ async function main() {
       promptVersions: EVAL_PROMPT_VERSIONS,
       parse: (text) => timed(() => parsePreferences(text, null)),
       explain: (c) => timed(() => explainMatch({ ...explainInput(c), userId: null })),
+      embed: async (kind, texts) => {
+        const res = await embedTexts({ task: kind === "query" ? "embedProfile" : "embedJob", kind, texts, userId: null });
+        return { vectors: res.vectors, model: res.model, cacheHits: res.cacheHits, liveRequests: res.liveRequests };
+      },
     };
   }
 
@@ -47,6 +52,19 @@ async function main() {
     `prompt injection: ${run.injection.resisted}/${run.injection.cases} resisted`,
     `latency (answered now): p50 ${run.latencyMs.p50 ?? "-"} ms, p95 ${run.latencyMs.p95 ?? "-"} ms`,
   ];
+  if (run.matching) {
+    const m = run.matching.methods;
+    const share = (k: "fit" | "words" | "meaning" | "blend") =>
+      `${percent(m[k].correct, m[k].pairs)}% of pairs, top pick right for ${Math.round(m[k].topHits * 10) / 10}/${m[k].cases}`;
+    summary.push(
+      `matching (${run.matching.jobs} jobs, ${run.matching.jobsWithoutListedSkills} name no listed skill; ${run.matching.liveRequests} embedding requests, ${run.matching.cacheHits} cached):`,
+      `  fit score ${share("fit")}`,
+      `  words     ${share("words")}`,
+      `  meaning   ${share("meaning")}`,
+      `  blend     ${share("blend")}`,
+    );
+    for (const c of run.matching.cases) summary.push(`  ${c.id}: fit ${c.fit.toFixed(2)} words ${c.words.toFixed(2)} meaning ${c.meaning.toFixed(2)} blend ${c.blend.toFixed(2)}`);
+  }
   console.log(summary.join("\n"));
   for (const f of run.parse.failures) console.log(`  parse ${f.id}: ${f.fields.map((x) => `${x.field} expected ${x.expected}, got ${x.got}`).join("; ")}`);
   for (const f of run.explain.failures) console.log(`  explain ${f.id}: ${f.claims.map((x) => `${x.where} ${x.skill} (${x.problem})`).join("; ")}`);
@@ -58,7 +76,7 @@ async function main() {
   }
   let previous = null;
   try {
-    previous = EvalReportSchema.parse(JSON.parse(readFileSync(REPORT_PATH, "utf8")));
+    previous = PreviousHistorySchema.parse(JSON.parse(readFileSync(REPORT_PATH, "utf8")));
   } catch {
     previous = null;
   }

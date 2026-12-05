@@ -43,6 +43,20 @@ jobs:
             --sources greenhouse,lever \
             --trigger schedule
 
+      - name: Embed new jobs for meaning-based matching
+        timeout-minutes: 40
+        # Skips itself when the GEMINI_API_KEY secret is not set; stops cleanly on Gemini rate limits and
+        # continues the next night. EMBED_MAX_JOBS / EMBED_MAX_SECONDS cap one run (defaults 800 jobs, 30 minutes).
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          docker run --rm --entrypoint python \
+            -e DATABASE_URL \
+            -e GEMINI_API_KEY \
+            ghcr.io/zevrik/jobpilot-pipeline:latest \
+            -m pipeline.embed
+
       - name: Export latest pipeline_runs stats JSON
         if: always()
         env:

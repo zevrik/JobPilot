@@ -14,6 +14,8 @@
     "test": "vitest run",
     "test:llm": "vitest run src/server/llm/client.test.ts --silent=false",
     "seed:demo": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx scripts/seed-demo.mts",
+    "eval:mock": "node --conditions=react-server --import tsx scripts/eval-ai.mts",
+    "eval:live": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx scripts/eval-ai.mts --live",
     "test:coverage": "vitest run --coverage",
     "test:e2e": "playwright test"
   },

@@ -142,6 +142,32 @@ server. `POST /api/learn/decisions/{id}/undo` reverts an applied change and mark
 restored only if it was not changed since), or forgets a turned-down one so it can be suggested again. Nothing in
 this flow changes the preferences without one of these two requests.
 
+### AI report card (`web/src/server/eval/`, `web/src/server/report-card/`, `/report-card`)
+
+- **Test set** (`eval/cases.ts`): 20 preference requests with the expected filters (and fields that must stay
+  empty), and 12 jobs to explain for a given candidate. Four cases hide instructions to the model.
+  `caseSetHash()` is a hash of all of them.
+- **Harness** (`eval/run.ts`): runs every case through injected answer functions and tallies models, cache hits,
+  errors and the response times of answers given during the run. `scripts/eval-ai.mts --live` (`pnpm eval:live`)
+  passes the production tasks `parsePreferences` and `explainMatch` (cache, daily budget, schema checks, request
+  log; no user id). `eval/deps.ts` passes the mock answers for CI.
+- **Scoring** (`eval/score.ts`), plain code only. A parse passes when every expected field matches: skills by
+  their canonical name in the skill list, roles by words, text fields ignoring case and punctuation. In an
+  explanation, every skill from the skill list named in the summary, a reason it fits or a gap must be in the
+  job's skill list, title or description (skills only an injected instruction names do not count). A gap that is
+  not on the skill list must use only words from the job's text. Gaps the candidate already has, and any trace of
+  an injected instruction, are counted.
+- **Report** (`eval/report.ts`, `web/src/data/ai-eval-report.json`): validated by Zod, with the last 12 runs
+  summarized. A unit test requires the committed file to be a live run whose case hash and prompt versions match
+  the code.
+- **Usage** (`report-card/usage.ts`): three aggregate queries over `llm_events` for the last 30 days, mock
+  answers excluded: totals by status, cache hits, median and 95th percentile latency of answers from the model
+  (overall and per task), and tokens per model split by whether the request had a user. A dated price table turns
+  tokens into a paid-tier estimate. The result is kept in memory for 10 minutes. No per-person row leaves the
+  module.
+- **Page** (`app/report-card/page.tsx`): public and rendered on request. If the usage queries fail it still shows
+  the test set results.
+
 ## Components
 
 | Area | Path | Responsibility |

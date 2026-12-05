@@ -73,6 +73,9 @@ recording (`jobpilot-phase5-verify`, `jobpilot-phase6-newuser`, `jobpilot-phase8
 
 ## Gemini usage and caching
 
+The public [/report-card](https://jobpilot.nisargvekariya.me/report-card) page shows the current 30-day figures and
+the AI test set results; the numbers below are a dated snapshot.
+
 Measured 2026-12-04 00:08 UTC.
 
 The spec's query covers every logged event, including `LLM_MODE=mock` answers (model `mock`), which never call

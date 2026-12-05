@@ -68,6 +68,9 @@ export function SiteFooter() {
           <Link href="/app/matches" className="hover:text-foreground">
             Sign in
           </Link>
+          <Link href="/report-card" className="hover:text-foreground">
+            AI report card
+          </Link>
           <Link href="/privacy" className="hover:text-foreground">
             Privacy
           </Link>

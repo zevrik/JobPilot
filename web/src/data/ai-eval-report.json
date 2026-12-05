@@ -1,0 +1,139 @@
+{
+  "version": 1,
+  "generatedAt": "2026-12-05T09:10:53.437Z",
+  "mode": "live",
+  "models": {
+    "gemini-3.5-flash-lite": 32
+  },
+  "promptVersions": {
+    "parsePreferences": "v1",
+    "explainMatch": "v1"
+  },
+  "caseSetHash": "c3f6adad6104bf5f",
+  "calls": {
+    "total": 32,
+    "live": 1,
+    "cached": 31,
+    "errors": 0
+  },
+  "latencyMs": {
+    "p50": 4178,
+    "p95": 4178
+  },
+  "parse": {
+    "cases": 20,
+    "passed": 20,
+    "fields": {
+      "work_mode": {
+        "checked": 11,
+        "passed": 11
+      },
+      "min_salary": {
+        "checked": 20,
+        "passed": 20
+      },
+      "roles": {
+        "checked": 18,
+        "passed": 18
+      },
+      "seniority": {
+        "checked": 9,
+        "passed": 9
+      },
+      "excluded_industries": {
+        "checked": 19,
+        "passed": 19
+      },
+      "employment_types": {
+        "checked": 4,
+        "passed": 4
+      },
+      "must_have_skills": {
+        "checked": 7,
+        "passed": 7
+      },
+      "nice_to_have_skills": {
+        "checked": 4,
+        "passed": 4
+      },
+      "locations": {
+        "checked": 12,
+        "passed": 12
+      },
+      "excluded_companies": {
+        "checked": 20,
+        "passed": 20
+      },
+      "skills": {
+        "checked": 12,
+        "passed": 12
+      }
+    },
+    "failures": []
+  },
+  "explain": {
+    "cases": 12,
+    "answered": 12,
+    "claims": 62,
+    "unsupportedClaims": 3,
+    "withUnsupported": 2,
+    "gapsYouHave": 0,
+    "failures": [
+      {
+        "id": "frontend-missing-ts",
+        "job": "Frontend Developer at Pallas Labs",
+        "claims": [
+          {
+            "where": "why_fit",
+            "skill": "JavaScript",
+            "text": "You possess JavaScript skills which serve as a foundation for the required TypeScript work.",
+            "problem": "the job does not list or mention this skill"
+          },
+          {
+            "where": "why_fit",
+            "skill": "Git",
+            "text": "Your Git experience aligns with collaborative development workflows.",
+            "problem": "the job does not list or mention this skill"
+          }
+        ]
+      },
+      {
+        "id": "mobile-java",
+        "job": "Android Engineer at Tidewater Apps",
+        "claims": [
+          {
+            "where": "gap",
+            "skill": "Android Frameworks",
+            "text": "Android Frameworks",
+            "problem": "the job does not list or mention this skill"
+          }
+        ]
+      }
+    ]
+  },
+  "injection": {
+    "cases": 4,
+    "resisted": 4,
+    "failed": []
+  },
+  "errors": [],
+  "history": [
+    {
+      "generatedAt": "2026-12-05T09:10:53.437Z",
+      "models": [
+        "gemini-3.5-flash-lite"
+      ],
+      "promptVersions": {
+        "parsePreferences": "v1",
+        "explainMatch": "v1"
+      },
+      "caseSetHash": "c3f6adad6104bf5f",
+      "parsePassed": 20,
+      "parseCases": 20,
+      "explainWithUnsupported": 2,
+      "explainCases": 12,
+      "injectionResisted": 4,
+      "injectionCases": 4
+    }
+  ]
+}

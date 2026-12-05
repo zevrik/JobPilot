@@ -30,7 +30,7 @@ const STORED: { what: string; why: string; kept: string }[] = [
   { what: "Tailored resume bullets for a job, with their fact-check results", why: "Showing a tailoring again without another AI request", kept: "Until you delete the resume, the match or your account" },
   { what: "Your decisions on suggested filter changes (applied, not for me, undone), with the job counts behind each", why: "Not suggesting the same change twice, and letting you undo it", kept: "Until you undo it or delete your account" },
   { what: "Weekly email setting and when it was last sent", why: "Sending it at most once a week", kept: "Until you delete your account" },
-  { what: "AI usage log: which AI task ran, when, and whether it worked (not the text)", why: "Daily AI limits and reliability", kept: "Kept; on account deletion it is no longer linked to you" },
+  { what: "AI usage log: which AI task ran, when, and whether it worked (not the text)", why: "Daily AI limits, reliability, and the totals on the public AI report card (never per person)", kept: "Kept; on account deletion it is no longer linked to you" },
 ];
 
 const PROCESSORS: { name: string; role: string; data: string }[] = [

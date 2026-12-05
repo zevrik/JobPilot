@@ -60,6 +60,11 @@ postings from public company job boards against it, and every score comes with i
   on-call" and suggest adding on-call to your words to avoid. Each suggestion shows how many saved and dismissed
   jobs it matches, how many of your current matches it would hide or rank higher, and the jobs behind it. Nothing
   changes until you press Apply, and every applied change can be undone.
+- **A public AI report card.** The [/report-card](https://jobpilot.nisargvekariya.me/report-card) page shows how
+  JobPilot's AI does on a fixed test set: how often it reads a request into exactly the right filters, how often its
+  match summaries name a skill the job does not ask for, and whether instructions hidden in job posts get through.
+  From the request log it adds the cache hit rate, response times and tokens per person, with a paid-tier cost
+  estimate. Failures are listed with the text that failed.
 
 **Track your applications**
 
@@ -122,6 +127,8 @@ Measured numbers (jobs collected, duplicates removed, cache hit rate, tests, Lig
    are real preferences and words each one as a sentence. The server checks each pick again and recounts it with
    the ranker's own filter rule before showing it.
 7. **Notify.** If you opted in, a Vercel Cron job emails you new matches each week through Resend.
+8. **Measure.** A hand-started run sends 32 test cases through the real Gemini tasks and plain code scores the
+   answers. The result is committed and shown on `/report-card` next to totals from the request log.
 
 ```mermaid
 flowchart LR
@@ -289,6 +296,15 @@ E2E_DATABASE_URL=postgresql://jobpilot:jobpilot@127.0.0.1:55432/jobpilot pnpm te
 They sign in through the emulator, enter preferences, and check the ranked cards, the job drawer, Filtered out and
 the signed-out `/demo`.
 
+**AI test set.** [web/src/server/eval/cases.ts](web/src/server/eval/cases.ts) holds 20 preference requests and 12
+jobs to explain, 4 of them with hidden instructions. `pnpm eval:mock` runs them with the mock answers and prints the
+scores (nothing is written). `pnpm eval:live` (in `web/`, needs `GEMINI_API_KEY`, `GEMINI_MODEL` and
+`DATABASE_URL` in `web/.env.local`) runs them through the real tasks: about 32 Gemini requests counted against
+the daily budget, fewer when answers are already cached. It writes
+[web/src/data/ai-eval-report.json](web/src/data/ai-eval-report.json); review it and commit it. CI never calls
+Gemini: `pnpm test` runs the harness with mock answers to check the scoring, and fails if the committed report
+is not a live run of the current cases and prompt versions.
+
 The pipeline's database tests (`pipeline/tests/test_db.py`) run only when `PIPELINE_TEST_DATABASE_URL` points at a
 disposable local Postgres. CI also requires 90% coverage on the rule modules (`normalize`, `dedupe`, `flags`).
 
@@ -315,6 +331,11 @@ disposable local Postgres. CI also requires 90% coverage on the rule modules (`n
   only answer, and each live step counts against the daily AI budget. Before the answer is shown, every job id it
   cites is checked against the jobs the tools returned, and sentences or picks that cite any other id are removed.
   If the AI stops partway, you get the best-scoring jobs found so far, labelled as rule-based.
+- **The AI is measured, and code does the grading.** Asking a model whether another model hallucinated adds a
+  second model to trust. The report card's checks are plain code: a parsed request must match the expected
+  filters field by field, and every skill a match summary names must be in the job's skill list or text. The live
+  run is started by hand so CI stays free of API keys and costs, and the committed result is tied to a hash of
+  the test cases and the prompt versions, so a changed prompt cannot ship with an old score.
 - **Suggested, never silent.** Learning from your choices could quietly change what you see, so it never changes
   a filter on its own. Code finds every pattern and counts it. The AI only chooses among them and words the
   sentence, and it never sees your job history, only the counted patterns with short posting excerpts, marked as
@@ -357,6 +378,9 @@ disposable local Postgres. CI also requires 90% coverage on the rule modules (`n
 - Suggestions from your choices need about 20 saves or dismissals, and at least 5 of each kind before they say
   anything about that kind. Words are matched as written, so a posting that says "no on-call" still counts as
   mentioning on-call. Only your 400 most recent choices are read.
+- The AI report card's test set is small (32 cases) and written by the developer. It catches regressions; it is
+  not a benchmark. Its scores change only when someone runs `pnpm eval:live`. The cost estimate does not include
+  thinking tokens, which are not recorded.
 - The weekly email needs a Resend account; without a verified domain, Resend only delivers to its own account
   owner.
 - Free-tier hosting: the first request after a quiet period can be slower.

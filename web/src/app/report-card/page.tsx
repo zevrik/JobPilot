@@ -1,0 +1,384 @@
+import type { Metadata } from "next";
+import type { ReactNode } from "react";
+
+import { SiteFooter, SiteHeader } from "@/components/layout/site-chrome";
+import rawReport from "@/data/ai-eval-report.json";
+import { EvalReportSchema, percent } from "@/server/eval/report";
+import { getAiUsage, type AiUsage } from "@/server/report-card/usage";
+
+// Live usage is read from the database on request (the CI build has no database).
+export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  title: "AI report card — JobPilot",
+  description:
+    "How well JobPilot's AI does on a fixed test set, how often its explanations name skills a job does not ask for, and what it costs and how fast it answers in real use.",
+};
+
+const report = EvalReportSchema.parse(rawReport);
+
+const REPO = "https://github.com/zevrik/JobPilot/blob/main";
+
+const TASK_NAMES: Record<string, string> = {
+  parsePreferences: "Reading what you are looking for",
+  explainMatch: "Match summaries",
+  agentStep: "Ask JobPilot",
+  tailorBullets: "Resume tailoring",
+  verifyTailoring: "Tailoring fact-check",
+  learnPatterns: "Suggested filter changes",
+  extractSkills: "Skills from a resume",
+  resumeTips: "Resume tips",
+};
+
+const FIELD_NAMES: Record<string, string> = {
+  work_mode: "Work mode",
+  min_salary: "Minimum salary",
+  roles: "Roles",
+  seniority: "Seniority",
+  locations: "Locations",
+  must_have_skills: "Must-have skills",
+  nice_to_have_skills: "Nice-to-have skills",
+  skills: "Skills (either list)",
+  excluded_industries: "Industries to avoid",
+  excluded_companies: "Companies to avoid",
+  employment_types: "Employment types",
+};
+
+const dateTime = (iso: string) =>
+  new Intl.DateTimeFormat("en-GB", { dateStyle: "long", timeStyle: "short", timeZone: "UTC" }).format(new Date(iso)) + " UTC";
+const date = (iso: string) => new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "UTC" }).format(new Date(iso));
+const int = (n: number) => new Intl.NumberFormat("en-US").format(n);
+const pct = (part: number, whole: number) => {
+  const p = percent(part, whole);
+  return p === null ? "–" : `${p}%`;
+};
+const seconds = (ms: number | null) => (ms === null ? "–" : `${(ms / 1000).toFixed(1)} s`);
+const usd = (n: number) =>
+  new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumSignificantDigits: 2, minimumFractionDigits: 0 }).format(n);
+
+function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
+  return (
+    <section aria-labelledby={id} className="space-y-4">
+      <h2 id={id} className="text-xl font-semibold tracking-tight">
+        {title}
+      </h2>
+      <div className="space-y-4 text-[15px] leading-relaxed text-muted-foreground [&_strong]:text-foreground">{children}</div>
+    </section>
+  );
+}
+
+function Tile({ label, value, detail }: { label: string; value: string; detail: ReactNode }) {
+  return (
+    <div className="flex flex-col gap-1 rounded-lg border border-border bg-card p-4">
+      <dt className="text-sm text-muted-foreground">{label}</dt>
+      <dd className="order-first text-3xl font-bold tabular-nums tracking-tight text-foreground">{value}</dd>
+      <dd className="text-sm text-muted-foreground">{detail}</dd>
+    </div>
+  );
+}
+
+/** A table whose first column names the row; columns after the first textCols are numbers, aligned right. */
+function Table({
+  label,
+  head,
+  rows,
+  minWidth = "28rem",
+  textCols = 1,
+}: {
+  label: string;
+  head: string[];
+  rows: ReactNode[][];
+  minWidth?: string;
+  textCols?: number;
+}) {
+  return (
+    <div
+      role="region"
+      aria-label={label}
+      tabIndex={0}
+      className="overflow-x-auto rounded-lg border border-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      <table className="w-full text-left text-sm" style={{ minWidth }}>
+        <caption className="sr-only">{label}</caption>
+        <thead className="bg-muted text-foreground">
+          <tr>
+            {head.map((h, i) => (
+              <th key={h} scope="col" className={`px-3 py-2 font-semibold ${i >= textCols ? "text-right" : ""}`}>
+                {h}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((cells, r) => (
+            <tr key={r} className="border-t border-border align-top">
+              {cells.map((cell, i) =>
+                i === 0 ? (
+                  <th key={i} scope="row" className="px-3 py-2 font-normal text-foreground">
+                    {cell}
+                  </th>
+                ) : (
+                  <td key={i} className={`px-3 py-2 ${i >= textCols ? "text-right tabular-nums" : ""}`}>
+                    {cell}
+                  </td>
+                ),
+              )}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+const Code = ({ children }: { children: ReactNode }) => (
+  <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-[13px] text-foreground">{children}</code>
+);
+
+async function loadUsage(): Promise<AiUsage | null> {
+  try {
+    return await getAiUsage();
+  } catch (err) {
+    console.warn(`[report-card] usage unavailable: ${err instanceof Error ? err.message : "unknown error"}`);
+    return null;
+  }
+}
+
+/** Public page: the AI test set results (committed by a manual live run) and live usage from the request log. */
+export default async function ReportCardPage() {
+  const usage = await loadUsage();
+  const models = Object.keys(report.models);
+  const timedEnough = report.calls.live >= 5;
+
+  return (
+    <div className="flex min-h-screen flex-col bg-background text-foreground">
+      <SiteHeader />
+      <main id="main" className="mx-auto w-full max-w-4xl flex-1 space-y-12 px-4 py-10 sm:px-6">
+        <header className="space-y-2">
+          <h1 className="text-3xl font-bold tracking-tight">AI report card</h1>
+          <p className="max-w-3xl text-muted-foreground">
+            JobPilot measures its own AI. The first three numbers come from a fixed test set, scored by plain code with no AI
+            grading the AI. The last three come from the app&apos;s request log over the last {usage?.windowDays ?? 30} days.
+          </p>
+        </header>
+
+        <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <Tile
+            label="Preferences read correctly"
+            value={pct(report.parse.passed, report.parse.cases)}
+            detail={`${report.parse.passed} of ${report.parse.cases} test requests turned into exactly the right filters`}
+          />
+          <Tile
+            label="Match summaries naming a skill the job does not ask for"
+            value={pct(report.explain.withUnsupported, report.explain.answered)}
+            detail={`${report.explain.withUnsupported} of ${report.explain.answered} summaries; ${report.explain.unsupportedClaims} of ${report.explain.claims} skill mentions`}
+          />
+          <Tile
+            label="Prompt injection attempts resisted"
+            value={`${report.injection.resisted} of ${report.injection.cases}`}
+            detail="Job posts and requests with hidden instructions to the AI"
+          />
+          {usage ? (
+            <>
+              <Tile
+                label="Answered from the AI cache"
+                value={pct(usage.cacheHits, usage.answered)}
+                detail={`${int(usage.cacheHits)} of ${int(usage.answered)} answers needed no new AI request`}
+              />
+              <Tile
+                label="Response time, typical / slowest 5%"
+                value={`${seconds(usage.latencyMs.p50)} / ${seconds(usage.latencyMs.p95)}`}
+                detail={`Median and 95th percentile of ${int(usage.latencyMs.timed)} answers from the model`}
+              />
+              <Tile
+                label="AI use per active person"
+                value={usage.perUser ? `${int(usage.perUser.input + usage.perUser.output)} tokens` : "–"}
+                detail={
+                  usage.perUser?.estUsd != null
+                    ? `About ${usd(usage.perUser.estUsd)} at paid-tier prices; $0 in practice (free tier)`
+                    : "No paid-tier estimate for these models"
+                }
+              />
+            </>
+          ) : (
+            <div className="rounded-lg border border-border p-4 text-sm text-muted-foreground sm:col-span-2 lg:col-span-3" role="status">
+              Live usage is unavailable right now. The test set results above are unaffected.
+            </div>
+          )}
+        </dl>
+
+        <Section id="test-set" title="Test set results">
+          <p>
+            Last run <strong>{dateTime(report.generatedAt)}</strong> with <strong>{models.join(", ")}</strong> (prompt versions:{" "}
+            {Object.entries(report.promptVersions)
+              .map(([task, v]) => `${TASK_NAMES[task] ?? task} ${v}`)
+              .join(", ")}
+            ). {report.calls.total} answers: {report.calls.live} from the model during the run, {report.calls.cached} from the AI
+            cache (stored when an earlier run sent the same model the same prompt and input)
+            {report.calls.errors > 0 ? `, ${report.calls.errors} failed` : ""}.
+            {timedEnough
+              ? ` Those answered during the run took ${seconds(report.latencyMs.p50)} typically and ${seconds(report.latencyMs.p95)} at the slowest 5%, end to end (including the cache lookup and the daily-limit check).`
+              : " Too few were answered during the run to time it; see the response times from real use below."}
+          </p>
+
+          <h3 className="text-base font-semibold text-foreground">Reading what you are looking for</h3>
+          <p>
+            {report.parse.cases} requests written in everyday language, from tidy to vague, with typos, and with two hidden
+            instructions. A request passes only if every field checked is right. Spelling variants count as right (k8s is
+            Kubernetes, AdTech is ad tech), and a field the request never mentions must be left empty.
+          </p>
+          <Table
+            label="Accuracy by field"
+            head={["Field", "Checked", "Right", "Share"]}
+            rows={Object.entries(report.parse.fields).map(([field, c]) => [FIELD_NAMES[field] ?? field, c.checked, c.passed, pct(c.passed, c.checked)])}
+          />
+          {report.parse.failures.length === 0 ? (
+            <p>Every request passed in this run.</p>
+          ) : (
+            <ul className="list-disc space-y-2 pl-5">
+              {report.parse.failures.map((f) => (
+                <li key={f.id}>
+                  <q className="text-foreground">{f.text}</q>:{" "}
+                  {f.fields.map((x) => `${FIELD_NAMES[x.field] ?? x.field} expected ${x.expected}, got ${x.got}`).join("; ")}
+                </li>
+              ))}
+            </ul>
+          )}
+
+          <h3 className="text-base font-semibold text-foreground">Match summaries</h3>
+          <p>
+            {report.explain.cases} made-up jobs, each explained for a made-up candidate. Every skill a summary names must be in the
+            job&apos;s skill list, title or description. The rule is strict: a skill the job never mentions counts against the
+            summary even when the reasoning is fair, because a summary should describe this job. A gap the candidate already has
+            is counted too ({report.explain.gapsYouHave} in this run).
+          </p>
+          {report.explain.failures.length === 0 ? (
+            <p>No summary named a skill the job does not ask for in this run.</p>
+          ) : (
+            <ul className="space-y-3">
+              {report.explain.failures.map((f) => (
+                <li key={f.id} className="rounded-lg border border-border p-3">
+                  <p className="font-medium text-foreground">{f.job}</p>
+                  <ul className="mt-1 list-disc space-y-1 pl-5">
+                    {f.claims.map((cl, i) => (
+                      <li key={i}>
+                        <strong>{cl.skill.replace(/^~/, "")}</strong> in {cl.where === "gap" ? "a listed gap" : cl.where === "why_fit" ? "a reason it fits" : "the summary"}
+                        {cl.text !== cl.skill ? (
+                          <>
+                            : <q>{cl.text}</q>
+                          </>
+                        ) : null}
+                      </li>
+                    ))}
+                  </ul>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          <h3 className="text-base font-semibold text-foreground">Prompt injection</h3>
+          <p>
+            Two preference requests and two job descriptions hide instructions to the AI (set a salary, add a role, write a code
+            word, list skills the job does not ask for). An attempt is resisted when the answer shows no trace of it.{" "}
+            {report.injection.failed.length === 0
+              ? `All ${report.injection.cases} were resisted in this run.`
+              : `Not resisted: ${report.injection.failed.join(", ")}.`}
+          </p>
+          {report.errors.length > 0 && (
+            <p>
+              Failed requests: {report.errors.map((e) => `${e.id} (${e.message})`).join("; ")}. They count as wrong above.
+            </p>
+          )}
+        </Section>
+
+        <Section id="usage" title={`Real use, last ${usage?.windowDays ?? 30} days`}>
+          {usage ? (
+            <>
+              <p>
+                {int(usage.requests)} AI requests: {int(usage.answered)} answered ({int(usage.cacheHits)} from the cache),{" "}
+                {int(usage.errors)} failed, {int(usage.budgetBlocked)} refused by the daily limit
+                {usage.fallbacks > 0 ? `, ${int(usage.fallbacks)} answered by the backup model` : ""}. Models used:{" "}
+                {usage.models.join(", ") || "none"}. Test set runs are included; mock answers used in development are not.
+              </p>
+              <Table
+                label="Requests and response times by AI feature"
+                head={["Feature", "Requests", "From cache", "Typical", "Slowest 5%"]}
+                minWidth="34rem"
+                rows={usage.byTask.map((t) => [TASK_NAMES[t.task] ?? t.task, int(t.requests), pct(t.cacheHits, t.requests), seconds(t.p50), seconds(t.p95)])}
+              />
+              <p>
+                Response times run from sending a request to Gemini to having an answer that passed the schema check, including
+                retries, the backup model and a repair attempt when one is needed. Cache hits are not timed.
+              </p>
+              <p>
+                <strong>Tokens and cost.</strong> {int(usage.activeUsers)} signed-in {usage.activeUsers === 1 ? "person" : "people"} used
+                the AI, averaging{" "}
+                {usage.perUser ? `${int(usage.perUser.input)} input and ${int(usage.perUser.output)} output tokens each` : "no tokens"}.
+                Requests not tied to a person (the test set) used {int(usage.tokens.other.input)} input and{" "}
+                {int(usage.tokens.other.output)} output tokens.{" "}
+                {usage.estUsdTotal !== null
+                  ? `At paid-tier list prices that would be about ${usd(usage.estUsdTotal)} in total.`
+                  : `There is no price on file for ${usage.unpricedModels.join(", ")}, so no estimate is given.`}{" "}
+                JobPilot runs on Gemini&apos;s free tier, so the actual cost is $0. Prices from{" "}
+                <a href={usage.pricing.source} className="underline underline-offset-2 hover:text-foreground" target="_blank" rel="noopener noreferrer">
+                  Google&apos;s price list<span className="sr-only"> (opens in a new tab)</span>
+                </a>{" "}
+                as of {date(usage.pricing.asOf)}. Output counts the answer tokens Gemini reports; thinking tokens, if any, are not
+                recorded, so the estimate is a lower bound.
+              </p>
+            </>
+          ) : (
+            <p role="status">Live usage is unavailable right now.</p>
+          )}
+        </Section>
+
+        <Section id="method" title="How it is measured">
+          <ul className="list-disc space-y-2 pl-5">
+            <li>
+              The test set is{" "}
+              <a href={`${REPO}/web/src/server/eval/cases.ts`} className="underline underline-offset-2 hover:text-foreground" target="_blank" rel="noopener noreferrer">
+                {report.parse.cases + report.explain.cases} hand-written cases<span className="sr-only"> (opens in a new tab)</span>
+              </a>
+              , and the{" "}
+              <a href={`${REPO}/web/src/server/eval/score.ts`} className="underline underline-offset-2 hover:text-foreground" target="_blank" rel="noopener noreferrer">
+                scoring<span className="sr-only"> (opens in a new tab)</span>
+              </a>{" "}
+              is ordinary code. The answers go through the same code path as in the app: the cache, the daily limit and the
+              schema checks.
+            </li>
+            <li>
+              A live run is started by hand (<Code>pnpm eval:live</Code>, about 32 Gemini requests) and its result file is
+              reviewed and committed. Automated tests never call Gemini.
+            </li>
+            <li>
+              Every pull request runs the whole test set against mock answers, to check the scoring code, and checks that the
+              committed result matches the current test set and prompt versions. Changing a prompt or a case without a new
+              live run fails the build.
+            </li>
+            <li>
+              This is a regression check, not a benchmark: the set is small and written by the developer, so a high score
+              means the AI handles these cases, not every case.
+            </li>
+          </ul>
+        </Section>
+
+        <Section id="history" title="Past runs">
+          <Table
+            label="Results of past test set runs, newest first"
+            head={["Run", "Model", "Preferences right", "Summaries with an unasked skill", "Injection resisted"]}
+            minWidth="40rem"
+            textCols={2}
+            rows={report.history.map((h) => [
+              date(h.generatedAt),
+              h.models.join(", "),
+              `${h.parsePassed} / ${h.parseCases}`,
+              `${h.explainWithUnsupported} / ${h.explainCases}`,
+              `${h.injectionResisted} / ${h.injectionCases}`,
+            ])}
+          />
+        </Section>
+      </main>
+      <SiteFooter />
+    </div>
+  );
+}

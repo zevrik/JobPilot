@@ -9,3 +9,6 @@ export const SEARCH_MAX = 100;
 /** One Ask JobPilot question. */
 export const QUESTION_MIN = 3;
 export const QUESTION_MAX = 500;
+
+/** Saves, applications and dismissals needed before JobPilot looks for patterns in them. */
+export const LEARN_MIN_CHOICES = 20;

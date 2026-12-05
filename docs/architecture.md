@@ -111,6 +111,37 @@ line with the answer, or an `error` line.
 Every step goes through the normal cache and budget: each live step counts toward the daily limits, and the same
 question asked again on the same day is answered from the cache.
 
+### Learning from choices (`web/src/server/learn/`)
+
+`GET /api/learn` returns how many matches the user saved or applied to and dismissed, the minimum (20) and the
+past decisions. `POST /api/learn` refuses below 20 choices (422 `NOT_ENOUGH_CHOICES`), then:
+
+1. `loadDecidedJobs` reads the 400 most recent saved, applied and dismissed matches with their title, company,
+   work mode, skills and description.
+2. `findSignals` (pure code) compares the two groups. Candidates are words and two-word phrases in dismissed
+   jobs, skills on either side, companies of dismissed jobs, title words of saved jobs, and the work mode. Each is
+   recounted with the exact rule its change would use (`evaluateHardFilters` with only that change). It is kept
+   only if it is common in one group and rare in the other: at least 3 jobs, 20% of dismissed or 30% of saved
+   jobs, at most 10% of the other group, and no saved job at all for a company. A side needs at least 5 jobs, and
+   a posting word must come from 2 or more companies. Anything already in the preferences, contradicting the
+   user's skills or roles, or already decided is left out. At most 30 signals.
+3. The Gemini wrapper (task `learnPatterns`) gets the counts, the current preferences and the signals, with short
+   posting excerpts inside `<UNTRUSTED_SIGNALS>` (`<` escaped). It returns up to 4 picks
+   `{signal, insight, change: {kind, value}}`. If the budget is spent or Gemini fails, `rulesOutput` picks the
+   structured signals instead (no posting words) and the answer says so.
+4. `verifySuggestions` keeps a pick only if its signal exists, the change kind is allowed for that signal, the
+   value is the signal's own (a role must contain the title word, at most 4 words), it is not set, decided or
+   contradicting, and the recount still meets the thresholds. A sentence with digits, links or markup is replaced
+   by a template.
+5. `countImpact` counts description mentions in SQL (the ranker's pattern) and decides with the ranker's code how
+   many current matches each change would hide or rank higher.
+
+`POST /api/learn/decisions` applies a change (preferences row locked, version + 1, decision stored, in one
+transaction; 409 if already set) or records "Not for me". The counts stored with a decision are recomputed on the
+server. `POST /api/learn/decisions/{id}/undo` reverts an applied change and marks it undone (a work mode is
+restored only if it was not changed since), or forgets a turned-down one so it can be suggested again. Nothing in
+this flow changes the preferences without one of these two requests.
+
 ## Components
 
 | Area | Path | Responsibility |
@@ -126,12 +157,13 @@ question asked again on the same day is answered from the cache.
 | Matches | `web/src/server/matches/` | Refresh (rank + top-3 explanations) and listing |
 | Gemini layer | `web/src/server/llm/` | Cache, budget, prompts, schemas, mock answers |
 | Ask agent | `web/src/server/agent/` | The agent loop, its three SQL tools and the check of the job ids an answer cites |
-| API | `web/src/app/api/` | `health`, `me`, `preferences`, `profile`, `matches`, `ask`, `pipeline/status` |
+| Learning | `web/src/server/learn/` | Signals from saves and dismissals, the check of the AI's picks, apply / undo |
+| API | `web/src/app/api/` | `health`, `me`, `preferences`, `profile`, `matches`, `ask`, `learn`, `pipeline/status` |
 | Pages | `web/src/app/` | Landing, `/demo`, and the `/app/*` workspace |
 | Monitoring | `web/src/instrumentation*.ts`, `web/src/sentry.*.ts` | Sentry for browser, server and edge |
 
 Tables: `sources`, `companies`, `jobs`, `job_flags`, `pipeline_runs`, `users`, `user_profiles`, `preferences`,
-`matches`, `llm_cache`, `llm_events` (details and diagram in [schema.md](schema.md)).
+`matches`, `preference_suggestions`, `llm_cache`, `llm_events` (details and diagram in [schema.md](schema.md)).
 
 ## Free-tier limits
 
@@ -139,7 +171,7 @@ Every service runs on a free plan, so the design keeps usage low and bounded:
 
 | Service | How JobPilot stays inside it |
 |---|---|
-| Gemini API | Calls only for preferences, resume skills, the top 3 explanations and Ask JobPilot steps (at most 5 per question); every answer cached; hard daily caps (150 overall, 20 per user by default); deterministic fallback when capped; `/demo` never calls it |
+| Gemini API | Calls only for preferences, resume skills, the top 3 explanations Ask JobPilot steps (at most 5 per question) and one call per analysis of your choices; every answer cached; hard daily caps (150 overall, 20 per user by default); deterministic fallback when capped; `/demo` never calls it |
 | Neon PostgreSQL | One small database; stale and duplicate jobs are kept as statuses rather than copies; pooled connections from serverless functions |
 | GitHub Actions | One pipeline run a day; the image is built only when `pipeline/` or `shared/` changes |
 | Vercel | Serverless functions only; no background jobs on Vercel |

@@ -7,6 +7,10 @@ import { useToast } from "@/components/ui/toast";
 import type {
   AskEvent,
   ExplainResult,
+  LearnAnalysis,
+  LearnChange,
+  LearnDecisionResult,
+  LearnStatus,
   MatchItem,
   MatchStatus,
   MatchSummary,
@@ -116,6 +120,8 @@ export const queryKeys = {
   pipeline: ["pipeline-status"] as const,
   resumes: ["resumes"] as const,
   tailoring: (matchId: number, resumeId: number) => ["tailoring", matchId, resumeId] as const,
+  learnStatus: ["learn", "status"] as const,
+  learnAnalysis: ["learn", "analysis"] as const,
 };
 
 function useSignedIn(): boolean {
@@ -380,6 +386,8 @@ export function useUpdateMatch() {
     onSuccess: (_data, vars) => {
       qc.invalidateQueries({ queryKey: ["matches"] });
       qc.invalidateQueries({ queryKey: queryKeys.match(vars.id) });
+      // A save or dismissal is a new choice to learn from.
+      if (vars.status !== undefined) qc.invalidateQueries({ queryKey: ["learn"] });
     },
     onError: onError("Could not update this job"),
   });
@@ -496,5 +504,77 @@ export function useDigestPreview(open: boolean) {
     queryFn: () => apiFetch<DigestPreview>("/api/me/digest/preview"),
     enabled,
     staleTime: 60_000,
+  });
+}
+
+/** How many choices the user has made, and their past decisions on suggestions. */
+export function useLearnStatus() {
+  const enabled = useSignedIn();
+  return useQuery({
+    queryKey: queryKeys.learnStatus,
+    queryFn: () => apiFetch<LearnStatus>("/api/learn"),
+    enabled,
+  });
+}
+
+/**
+ * Suggestions from the user's saves and dismissals. Kept until a new choice invalidates it (one AI request per
+ * analysis; an unchanged analysis is answered from the server's cache).
+ */
+export function useLearnAnalysis(ready: boolean) {
+  const enabled = useSignedIn() && ready;
+  return useQuery({
+    queryKey: queryKeys.learnAnalysis,
+    queryFn: () => apiFetch<LearnAnalysis>("/api/learn", { method: "POST" }),
+    enabled,
+    staleTime: Infinity,
+    retry: false,
+  });
+}
+
+/** After a decision: store returned preferences, drop the decided card, reload history, and re-rank if filters changed. */
+function useAfterLearnDecision() {
+  const qc = useQueryClient();
+  const refresh = useRefreshMatches();
+  return (data: LearnDecisionResult, change: LearnChange | null) => {
+    if (data.preferences) qc.setQueryData(queryKeys.preferences, data.preferences);
+    if (change) {
+      qc.setQueryData<LearnAnalysis>(queryKeys.learnAnalysis, (old) =>
+        old
+          ? {
+              ...old,
+              suggestions: old.suggestions.filter(
+                (s) => !(s.change.kind === change.kind && s.change.value.toLowerCase() === change.value.toLowerCase()),
+              ),
+            }
+          : old,
+      );
+    }
+    qc.invalidateQueries({ queryKey: queryKeys.learnStatus });
+    if (data.preferences) refresh.mutate();
+  };
+}
+
+/** Apply a suggestion (changes the preferences) or turn it down ("Not for me"). */
+export function useLearnDecision() {
+  const after = useAfterLearnDecision();
+  const onError = useErrorToast();
+  return useMutation({
+    mutationFn: (body: LearnChange & { decision: "applied" | "rejected" }) =>
+      apiFetch<LearnDecisionResult>("/api/learn/decisions", { method: "POST", body: JSON.stringify(body) }),
+    onSuccess: (data, vars) => after(data, { kind: vars.kind, value: vars.value }),
+    onError: onError("Could not save your choice"),
+  });
+}
+
+/** Undo an applied change, or allow a turned-down suggestion again. */
+export function useUndoLearnDecision() {
+  const after = useAfterLearnDecision();
+  const onError = useErrorToast();
+  return useMutation({
+    mutationFn: (id: number) =>
+      apiFetch<LearnDecisionResult>(`/api/learn/decisions/${id}/undo`, { method: "POST" }),
+    onSuccess: (data) => after(data, null),
+    onError: onError("Could not undo"),
   });
 }

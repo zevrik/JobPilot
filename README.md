@@ -55,6 +55,11 @@ postings from public company job boards against it, and every score comes with i
   three tools on your own matches (search, explain one job, compare jobs), up to 5 steps. The page shows each step
   as it happens: why the agent took it, what it asked for and which jobs came back. Every job the answer cites
   links to a real match, and any claim about a job the agent never looked up is removed before you see it.
+- **Filters that learn from your choices, with your approval.** After about 20 saves or dismissals, JobPilot
+  compares the jobs you saved with the ones you dismissed. It might say "You tend to dismiss jobs that mention
+  on-call" and suggest adding on-call to your words to avoid. Each suggestion shows how many saved and dismissed
+  jobs it matches, how many of your current matches it would hide or rank higher, and the jobs behind it. Nothing
+  changes until you press Apply, and every applied change can be undone.
 
 **Track your applications**
 
@@ -112,7 +117,11 @@ Measured numbers (jobs collected, duplicates removed, cache hit rate, tests, Lig
 5. **Answer questions.** In Ask JobPilot, each step Gemini picks one tool and returns its choice as JSON. The
    server checks it against a schema, runs the tool as a database query limited to your matches, and passes the
    result to the next step. The steps stream to the page as they finish.
-6. **Notify.** If you opted in, a Vercel Cron job emails you new matches each week through Resend.
+6. **Learn.** Plain code compares your saved and dismissed jobs and counts the words, skills, companies, title
+   words and work modes that are common in one group and rare in the other. Gemini picks up to 4 of these that
+   are real preferences and words each one as a sentence. The server checks each pick again and recounts it with
+   the ranker's own filter rule before showing it.
+7. **Notify.** If you opted in, a Vercel Cron job emails you new matches each week through Resend.
 
 ```mermaid
 flowchart LR
@@ -293,7 +302,8 @@ disposable local Postgres. CI also requires 90% coverage on the rule modules (`n
 - **Rules for ranking, AI only where language matters.** Ranking thousands of jobs with a model would be slow,
   expensive, and hard to explain or test. Plain code scores every job in milliseconds, shows its breakdown, and is
   pinned by unit tests. Gemini only parses preferences, extracts resume skills, writes tips, explains the top 3,
-  tailors resume bullets and picks the next step in Ask JobPilot (the tools it picks are plain SQL).
+  tailors resume bullets, picks the next step in Ask JobPilot (the tools it picks are plain SQL) and chooses which
+  patterns in your choices are worth suggesting.
 - **AI rewrites are checked, not trusted.** A rewritten resume bullet can quietly invent a number, a tool or a
   "led". So the rewrite is checked by rules that cannot hallucinate: every number, skill, name and leadership word
   must already be in that bullet. A second, separate Gemini request then looks for claims the rules cannot see,
@@ -305,6 +315,15 @@ disposable local Postgres. CI also requires 90% coverage on the rule modules (`n
   only answer, and each live step counts against the daily AI budget. Before the answer is shown, every job id it
   cites is checked against the jobs the tools returned, and sentences or picks that cite any other id are removed.
   If the AI stops partway, you get the best-scoring jobs found so far, labelled as rule-based.
+- **Suggested, never silent.** Learning from your choices could quietly change what you see, so it never changes
+  a filter on its own. Code finds every pattern and counts it. The AI only chooses among them and words the
+  sentence, and it never sees your job history, only the counted patterns with short posting excerpts, marked as
+  untrusted. The server keeps a pick only if it names a real pattern and allowed change, and is not already in
+  your filters or already decided. It must also contradict none of your own skills or roles, and still separate
+  saved from dismissed jobs when recounted with the exact rule the filter will use. So the counts you see are what
+  the filter will do. Apply and undo each run in one transaction. A change you turn down or undo is not suggested
+  again (unless you allow it again). If the AI is unavailable or over budget, you get only the structured patterns
+  (companies, skills, title words, work mode), labelled as rules only.
 - **Every Gemini answer is cached.** The free tier has a small daily quota, and the same prompts repeat. Answers are
   stored under `sha256(task | promptVersion | model | input)`, so a repeat costs one database read. Changing a
   prompt or model never serves an old answer.
@@ -335,6 +354,9 @@ disposable local Postgres. CI also requires 90% coverage on the rule modules (`n
 - Ask JobPilot answers one question at a time: a new question does not see the previous answer. It works only from
   your current matches, and each question uses up to 5 of your daily AI calls (the same question again on the same
   day is answered from the cache).
+- Suggestions from your choices need about 20 saves or dismissals, and at least 5 of each kind before they say
+  anything about that kind. Words are matched as written, so a posting that says "no on-call" still counts as
+  mentioning on-call. Only your 400 most recent choices are read.
 - The weekly email needs a Resend account; without a verified domain, Resend only delivers to its own account
   owner.
 - Free-tier hosting: the first request after a quiet period can be slower.

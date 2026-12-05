@@ -28,6 +28,7 @@ const STORED: { what: string; why: string; kept: string }[] = [
   { what: "Your skills and up to 4 resumes (text only; the PDF file is not kept)", why: "Ranking and the resume score", kept: "Until you delete the resume or your account" },
   { what: "Your matches: scores, AI summaries, saved / applied / dismissed, applied dates and your notes", why: "The Matches and Saved pages", kept: "Until you delete your account (untouched matches are replaced as jobs close)" },
   { what: "Tailored resume bullets for a job, with their fact-check results", why: "Showing a tailoring again without another AI request", kept: "Until you delete the resume, the match or your account" },
+  { what: "Your decisions on suggested filter changes (applied, not for me, undone), with the job counts behind each", why: "Not suggesting the same change twice, and letting you undo it", kept: "Until you undo it or delete your account" },
   { what: "Weekly email setting and when it was last sent", why: "Sending it at most once a week", kept: "Until you delete your account" },
   { what: "AI usage log: which AI task ran, when, and whether it worked (not the text)", why: "Daily AI limits and reliability", kept: "Kept; on account deletion it is no longer linked to you" },
 ];
@@ -36,7 +37,7 @@ const PROCESSORS: { name: string; role: string; data: string }[] = [
   { name: "Google Firebase Authentication", role: "Sign-in with Google", data: "Your Google account email, name and sign-in records" },
   { name: "Neon (PostgreSQL)", role: "Database", data: "Everything in the table above" },
   { name: "Vercel", role: "Hosting the website", data: "Requests to the site, including standard request logs" },
-  { name: "Google Gemini API", role: "AI features", data: "The text you ask it to work on: your preferences text, resume text (skills, tips and the tailoring fact-check), resume bullet points with job details (tailoring), job details with your skills (match summaries), and your Ask JobPilot questions with your skills, preferences and the details of matching jobs (Ask JobPilot)" },
+  { name: "Google Gemini API", role: "AI features", data: "The text you ask it to work on: your preferences text, resume text (skills, tips and the tailoring fact-check), resume bullet points with job details (tailoring), job details with your skills (match summaries), your Ask JobPilot questions with your skills, preferences and the details of matching jobs (Ask JobPilot), and, for suggested filter changes, your current filters with words, skills and companies that are common in the jobs you save or dismiss, with counts and short excerpts from those postings" },
   { name: "Resend", role: "Sending the weekly email (only if you turn it on)", data: "Your email address and the email's content" },
   { name: "Sentry", role: "Error reports", data: "Error messages and stack traces only: no request bodies, headers, cookies or user details" },
 ];
@@ -112,7 +113,10 @@ export default function PrivacyPage() {
         <Section id="browser" title="What stays in your browser">
           <ul className="list-disc space-y-1.5 pl-5">
             <li>Your sign-in session (stored by Firebase in the browser&apos;s IndexedDB), until you sign out.</li>
-            <li>Your theme, ranking options and the last role you scored a resume for (localStorage).</li>
+            <li>
+              Your theme, ranking options, the last role you scored a resume for, and how many jobs you had saved or dismissed
+              when you last saw the suggestions banner (localStorage).
+            </li>
             <li>
               Your last 10 Ask JobPilot questions and answers (sessionStorage), until you sign out, press Clear or close the
               tab.

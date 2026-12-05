@@ -59,6 +59,7 @@ describe("matched skills", () => {
         nice_to_have_skills: ["docker"],
         excluded_industries: [],
         excluded_companies: [],
+        excluded_terms: [],
         min_salary: null,
         employment_types: [],
       },

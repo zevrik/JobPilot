@@ -21,6 +21,7 @@ export const DEMO_PREFERENCES: ParsedPreferences = {
   nice_to_have_skills: ["TypeScript", "AWS", "Docker", "Kubernetes", "React"],
   excluded_industries: ["gambling", "crypto"],
   excluded_companies: [],
+  excluded_terms: [],
   min_salary: null,
   employment_types: [],
 };

@@ -8,8 +8,8 @@ import { ParsedPreferencesSchema, type ParsedPreferences } from "@/server/llm/sc
 import { buildFallbackExplanation, explainMatch } from "@/server/llm/tasks";
 import {
   candidatePriorityTerms,
-  industryTermPatternSource,
-  normalizeIndustryTerm,
+  filterTermPatternSource,
+  normalizeFilterTerm,
   rankJob,
   TITLE_TOKEN_SPLIT,
   type RankableJob,
@@ -44,7 +44,7 @@ const CandidateJobRowSchema = z.object({
   salary_min: z.coerce.number().int().nullable(),
   salary_max: z.coerce.number().int().nullable(),
   currency: z.string().nullable(),
-  industry_mentions: z.record(z.string(), z.coerce.number().int()),
+  term_mentions: z.record(z.string(), z.coerce.number().int()),
   skills: z.array(z.string()),
   posted_at: z.coerce.date().nullable(),
   first_seen_at: z.coerce.date(),
@@ -97,13 +97,15 @@ export async function loadCandidateJobs(
   options: Pick<RefreshOptions, "includeStale">,
   firstSeenAfter?: Date,
 ): Promise<CandidateJobRow[]> {
-  // Ranking reads the description only to count excluded-industry mentions. Counting in SQL
-  // (same pattern as the TS ranker) avoids shipping ~5 MB of descriptions per refresh, which
-  // took 4-20s over the network versus well under a second for the counts.
-  const industryTerms = [
-    ...new Set(preferences.excluded_industries.map(normalizeIndustryTerm).filter(Boolean)),
+  // Ranking reads the description only to count mentions of excluded industries and words to avoid. Counting in
+  // SQL (same pattern as the TS ranker) avoids shipping ~5 MB of descriptions per refresh, which took 4-20s over
+  // the network versus well under a second for the counts.
+  const mentionTerms = [
+    ...new Set(
+      [...preferences.excluded_industries, ...preferences.excluded_terms].map(normalizeFilterTerm).filter(Boolean),
+    ),
   ];
-  const industryPatterns = industryTerms.map(industryTermPatternSource);
+  const mentionPatterns = mentionTerms.map(filterTermPatternSource);
   const priority = candidatePriorityTerms(preferences, userSkills);
   const statuses = options.includeStale ? ["active", "stale"] : ["active"];
 
@@ -132,7 +134,7 @@ export async function loadCandidateJobs(
           FROM unnest($1::text[], $2::text[]) AS t(term, pattern)
         ),
         '{}'::jsonb
-      ) AS industry_mentions,
+      ) AS term_mentions,
       j.skills,
       j.posted_at,
       j.first_seen_at,
@@ -171,8 +173,8 @@ export async function loadCandidateJobs(
     LIMIT ${MAX_CANDIDATES};
     `,
     [
-      industryTerms,
-      industryPatterns,
+      mentionTerms,
+      mentionPatterns,
       priority.roleTokens,
       priority.skills,
       statuses,
@@ -196,7 +198,7 @@ export function toRankableJob(row: CandidateJobRow): RankableJob {
     seniority: row.seniority,
     salaryMin: row.salary_min,
     salaryMax: row.salary_max,
-    descriptionIndustryMentions: row.industry_mentions,
+    descriptionTermMentions: row.term_mentions,
     skills: row.skills,
     postedAt: row.posted_at,
     firstSeenAt: row.first_seen_at,

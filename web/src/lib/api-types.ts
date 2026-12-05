@@ -12,6 +12,8 @@ export interface ParsedPreferences {
   nice_to_have_skills: string[];
   excluded_industries: string[];
   excluded_companies: string[];
+  /** Words that hide a job when its title or description mentions them. */
+  excluded_terms: string[];
   min_salary: number | null;
   employment_types: string[];
 }
@@ -207,6 +209,7 @@ export const EMPTY_PREFERENCES: ParsedPreferences = {
   nice_to_have_skills: [],
   excluded_industries: [],
   excluded_companies: [],
+  excluded_terms: [],
   min_salary: null,
   employment_types: [],
 };
@@ -338,3 +341,63 @@ export type AskEvent =
   | { type: "step"; step: AgentStep }
   | { type: "done"; run: AgentRun }
   | { type: "error"; code: string; message: string };
+
+/** A preference change JobPilot can suggest from your saves and dismissals. */
+export type LearnChangeKind =
+  | "avoid_term"
+  | "exclude_industry"
+  | "exclude_company"
+  | "add_role"
+  | "add_skill"
+  | "set_work_mode";
+
+export interface LearnChange {
+  kind: LearnChangeKind;
+  value: string;
+}
+
+export interface LearnEvidenceCounts {
+  /** Saved or applied jobs: how many the change matches, of how many. */
+  liked: { hits: number; total: number };
+  /** Dismissed jobs: how many the change matches, of how many. */
+  passed: { hits: number; total: number };
+}
+
+export interface LearnSuggestion {
+  change: LearnChange;
+  insight: string;
+  evidence: LearnEvidenceCounts;
+  /** Current matches the change would hide (exclusions) or boost (role, skill). */
+  impact: number;
+  jobs: { matchId: number; title: string; company: string; liked: boolean }[];
+}
+
+export interface LearnAnalysis {
+  choices: { liked: number; passed: number };
+  signalsFound: number;
+  suggestions: LearnSuggestion[];
+  source: "ai" | "rules" | "none";
+  simulated: boolean;
+  notice: string | null;
+}
+
+export interface LearnDecision {
+  id: number;
+  kind: LearnChangeKind;
+  value: string;
+  decision: "applied" | "rejected" | "undone";
+  decidedAt: string;
+  evidence: LearnEvidenceCounts | null;
+}
+
+export interface LearnStatus {
+  choices: { liked: number; passed: number };
+  minChoices: number;
+  history: LearnDecision[];
+}
+
+export interface LearnDecisionResult {
+  /** The saved preferences, when the decision changed them. */
+  preferences: PreferencesData | null;
+  decision: LearnDecision | null;
+}

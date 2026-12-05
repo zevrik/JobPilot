@@ -5,6 +5,7 @@ import type {
   AgentStepInput,
   AgentStepRecord,
 } from "@/server/llm/prompts/ask-agent";
+import { CHANGES_FOR_SIGNAL, type LearnPatternsInput, type LearnSignal } from "@/server/llm/prompts/learn-patterns";
 import type { ResumeTipsInput } from "@/server/llm/prompts/resume-tips";
 import type { TailorBulletsInput } from "@/server/llm/prompts/tailor-resume";
 import type { VerifyTailoringInput } from "@/server/llm/prompts/verify-tailoring";
@@ -13,8 +14,9 @@ import type {
   AgentStepOutput,
   ExplainMatchOutput,
   ExtractSkillsOutput,
+  LearnPatternsOutput,
   LlmTaskName,
-  ParsedPreferences,
+  ParsePreferencesOutput,
   ResumeTipsOutput,
   TailorBulletsOutput,
   VerifyTailoringOutput,
@@ -37,7 +39,7 @@ const COMMON_SKILL_KEYWORDS = [
   "GraphQL",
 ];
 
-function mockParsePreferences(rawText: string): ParsedPreferences {
+function mockParsePreferences(rawText: string): ParsePreferencesOutput {
   const lower = rawText.toLowerCase();
   const work_mode = lower.includes("remote")
     ? "remote"
@@ -300,6 +302,38 @@ function mockAgentStep(input: Partial<AgentStepInput>): AgentStepOutput {
   };
 }
 
+const capitalize = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
+
+/** The sentence a mock pick shows: what the user tends to do, in plain words. */
+function mockInsight(signal: LearnSignal): string {
+  switch (signal.kind) {
+    case "term":
+      return `You tend to dismiss jobs that mention ${signal.value}.`;
+    case "company":
+      return `You tend to dismiss jobs at ${signal.value}.`;
+    case "work_mode":
+      return signal.value === "remote" ? "You tend to dismiss jobs that are not remote." : "You tend to dismiss remote jobs.";
+    case "title_word":
+      return `You tend to save ${signal.value} roles.`;
+    default:
+      return signal.side === "liked" ? `You tend to save jobs that use ${signal.value}.` : `You tend to dismiss jobs that use ${signal.value}.`;
+  }
+}
+
+/** Scripted pattern picks: the first 4 signals in the order code ranked them, each with its first allowed change. */
+function mockLearnPatterns(input: Partial<LearnPatternsInput>): LearnPatternsOutput {
+  const signals = Array.isArray(input.signals) ? input.signals : [];
+  const suggestions: LearnPatternsOutput["suggestions"] = [];
+  for (const signal of signals) {
+    const kind = CHANGES_FOR_SIGNAL[signal.kind]?.[signal.side]?.[0];
+    if (!kind) continue;
+    const value = kind === "add_role" ? capitalize(signal.value) : signal.value;
+    suggestions.push({ signal: signal.id, insight: mockInsight(signal), change: { kind, value } });
+    if (suggestions.length === 4) break;
+  }
+  return { suggestions };
+}
+
 /** Generate deterministic schema-valid JSON for LLM_MODE=mock without calling Gemini. */
 export function buildMockResponse(task: LlmTaskName, input: unknown): unknown {
   if (task === "parsePreferences") {
@@ -327,6 +361,9 @@ export function buildMockResponse(task: LlmTaskName, input: unknown): unknown {
   }
   if (task === "agentStep") {
     return mockAgentStep((input ?? {}) as Partial<AgentStepInput>);
+  }
+  if (task === "learnPatterns") {
+    return mockLearnPatterns((input ?? {}) as Partial<LearnPatternsInput>);
   }
   return mockExplainMatch((input ?? {}) as Parameters<typeof mockExplainMatch>[0]);
 }

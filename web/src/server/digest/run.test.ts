@@ -34,7 +34,7 @@ function candidate(id: number, over: Record<string, unknown> = {}) {
     salary_min: null,
     salary_max: null,
     currency: null,
-    industry_mentions: {},
+    term_mentions: {},
     skills: ["python"],
     posted_at: new Date(NOW.getTime() - DAY),
     first_seen_at: new Date(NOW.getTime() - DAY),

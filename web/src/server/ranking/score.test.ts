@@ -3,8 +3,10 @@ import { describe, expect, it } from "vitest";
 import type { ParsedPreferences } from "@/server/llm/schemas";
 import {
   candidatePriorityTerms,
-  countIndustryMentions,
+  countTermMentions,
   evaluateHardFilters,
+  mentionsAvoidedTerm,
+  mentionsExcludedIndustry,
   rankJob,
   type RankableJob,
 } from "@/server/ranking/score";
@@ -18,6 +20,7 @@ const BASE_PREFS: ParsedPreferences = {
   nice_to_have_skills: ["Docker"],
   excluded_industries: ["gambling"],
   excluded_companies: ["BadCorp"],
+  excluded_terms: [],
   min_salary: 140000,
   employment_types: ["full-time"],
 };
@@ -34,7 +37,7 @@ function makeJob(overrides: Partial<RankableJob> = {}): RankableJob {
     seniority: "senior",
     salaryMin: 150000,
     salaryMax: 180000,
-    descriptionIndustryMentions: {},
+    descriptionTermMentions: {},
     skills: ["Python", "PostgreSQL", "Docker"],
     postedAt: now,
     firstSeenAt: now,
@@ -150,6 +153,7 @@ const OPEN_PREFS: ParsedPreferences = {
   nice_to_have_skills: [],
   excluded_industries: [],
   excluded_companies: [],
+  excluded_terms: [],
   min_salary: null,
   employment_types: [],
 };
@@ -293,7 +297,7 @@ describe("hard filters, one rule at a time", () => {
 
   it("treats excluded industry as whole words; a single passing description mention is not enough", () => {
     const prefs = { ...OPEN_PREFS, excluded_industries: ["finance"] };
-    const desc = (text: string) => ({ descriptionIndustryMentions: countIndustryMentions(text, ["finance"]) });
+    const desc = (text: string) => ({ descriptionTermMentions: countTermMentions(text, ["finance"]) });
     const passing = makeJob(desc("You will partner with our finance team on budgets."));
     expect(evaluateHardFilters(passing, prefs).filteredOut).toBe(false);
 
@@ -305,6 +309,32 @@ describe("hard filters, one rule at a time", () => {
 
     const repeated = makeJob(desc("We build finance software. Our finance customers are banks."));
     expect(evaluateHardFilters(repeated, prefs).filterReason).toBe("Excluded industry: finance");
+  });
+
+  it("hides a job that mentions a word to avoid once, in the title or description, but not in the company name", () => {
+    const prefs = { ...OPEN_PREFS, excluded_terms: ["On-Call"] };
+    const desc = (text: string) => ({ descriptionTermMentions: countTermMentions(text, ["on-call"]) });
+
+    const once = makeJob(desc("You will join the on-call rotation for production systems."));
+    expect(evaluateHardFilters(once, prefs).filterReason).toBe("Word to avoid: On-Call");
+    expect(mentionsAvoidedTerm(once, "on-call")).toBe(true);
+
+    const inTitle = makeJob({ title: "Site Reliability Engineer (On-Call)" });
+    expect(evaluateHardFilters(inTitle, prefs).filteredOut).toBe(true);
+
+    expect(evaluateHardFilters(makeJob(desc("No pager duty here.")), prefs).filteredOut).toBe(false);
+    expect(evaluateHardFilters(makeJob({ companyName: "On-Call Health" }), prefs).filteredOut).toBe(false);
+    // Whole words only, like industries.
+    expect(evaluateHardFilters(makeJob(desc("Our oncall-free culture.")), prefs).filteredOut).toBe(false);
+    expect(mentionsAvoidedTerm(once, "  ")).toBe(false);
+  });
+
+  it("checks industries before words to avoid, and both reuse the same description counts", () => {
+    const prefs = { ...OPEN_PREFS, excluded_industries: ["crypto"], excluded_terms: ["crypto"] };
+    const job = makeJob({ descriptionTermMentions: countTermMentions("We trade crypto.", ["crypto"]) });
+    // One mention is not enough for the industry rule, but it is for a word to avoid.
+    expect(mentionsExcludedIndustry(job, "crypto")).toBe(false);
+    expect(evaluateHardFilters(job, prefs).filterReason).toBe("Word to avoid: crypto");
   });
 
   it("onsite preference rejects remote jobs unless the location mentions onsite or hybrid", () => {
@@ -344,22 +374,22 @@ describe("hard filters, one rule at a time", () => {
   });
 });
 
-describe("countIndustryMentions", () => {
+describe("countTermMentions", () => {
   it("counts adjacent, case-insensitive, whitespace-normalized whole-word mentions only", () => {
     expect(
-      countIndustryMentions("Finance finance\n\nFINANCE. refinance financed", [
+      countTermMentions("Finance finance\n\nFINANCE. refinance financed", [
         "Finance",
         "real  estate",
         "",
       ]),
     ).toEqual({ finance: 3, "real estate": 0 });
-    expect(countIndustryMentions("Real\testate and real estate", ["real estate"])).toEqual({
+    expect(countTermMentions("Real\testate and real estate", ["real estate"])).toEqual({
       "real estate": 2,
     });
   });
 
   it("escapes regex characters in terms", () => {
-    expect(countIndustryMentions("c++ and c++ shops", ["C++"])).toEqual({ "c++": 2 });
-    expect(countIndustryMentions("cxx", ["c.x"])).toEqual({ "c.x": 0 });
+    expect(countTermMentions("c++ and c++ shops", ["C++"])).toEqual({ "c++": 2 });
+    expect(countTermMentions("cxx", ["c.x"])).toEqual({ "c.x": 0 });
   });
 });

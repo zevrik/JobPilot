@@ -49,12 +49,14 @@ export async function POST(request: Request): Promise<NextResponse> {
       VALUES ($1::uuid, $2, $3::jsonb, 1, now())
       ON CONFLICT (user_id) DO UPDATE SET
         raw_text = EXCLUDED.raw_text,
-        parsed = EXCLUDED.parsed,
+        -- The text parser never fills words to avoid, so a new parse keeps the user's list instead of wiping it.
+        parsed = EXCLUDED.parsed
+          || jsonb_build_object('excluded_terms', COALESCE(preferences.parsed -> 'excluded_terms', '[]'::jsonb)),
         version = preferences.version + 1,
         updated_at = now()
       RETURNING raw_text, parsed, version, updated_at;
       `,
-      [user.id, body.rawText, JSON.stringify(parsedResult.data)],
+      [user.id, body.rawText, JSON.stringify({ ...parsedResult.data, excluded_terms: [] })],
       PrefRowSchema,
     );
 

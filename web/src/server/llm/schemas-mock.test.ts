@@ -21,6 +21,7 @@ describe("ParsedPreferencesSchema", () => {
       nice_to_have_skills: [],
       excluded_industries: [],
       excluded_companies: [],
+      excluded_terms: [],
       min_salary: null,
       employment_types: [],
     });

@@ -10,8 +10,8 @@ export interface RankableJob {
   seniority: string | null;
   salaryMin: number | null;
   salaryMax: number | null;
-  /** Whole-word mention counts in the description, keyed by normalized excluded-industry term. */
-  descriptionIndustryMentions: Record<string, number>;
+  /** Whole-word mention counts in the description, keyed by normalized excluded-industry term or word to avoid. */
+  descriptionTermMentions: Record<string, number>;
   skills: string[];
   postedAt: Date | null;
   firstSeenAt: Date;
@@ -55,7 +55,8 @@ function normalizeText(value: string): string {
 /** Token split shared with candidate selection (SQL uses the same character class). */
 export const TITLE_TOKEN_SPLIT = "[^a-z0-9+.#-]+";
 
-function tokenize(value: string): Set<string> {
+/** Title tokens as ranking sees them (role match, candidate priority, and suggested roles). */
+export function tokenize(value: string): Set<string> {
   const parts = value
     .toLowerCase()
     .split(new RegExp(TITLE_TOKEN_SPLIT))
@@ -90,8 +91,8 @@ const INDUSTRY_DESCRIPTION_MIN_MENTIONS = 2;
  */
 const TERM_GAP = "[ \t\n\r\f\v ]+";
 
-/** Normalize an excluded-industry term: lower-case, collapsed spaces, no backslash, `]` or `^`. */
-export function normalizeIndustryTerm(term: string): string {
+/** Normalize an excluded-industry term or word to avoid: lower-case, collapsed spaces, no backslash, `]` or `^`. */
+export function normalizeFilterTerm(term: string): string {
   return normalizeText(term.replace(/[\\\]^]/g, " "));
 }
 
@@ -100,7 +101,7 @@ export function normalizeIndustryTerm(term: string): string {
  * count in the refresh route. It uses no backslash escapes (special characters go in brackets),
  * and its trailing boundary is a lookahead so adjacent mentions ("finance finance") each count.
  */
-export function industryTermPatternSource(normalizedTerm: string): string {
+export function filterTermPatternSource(normalizedTerm: string): string {
   const words = normalizedTerm
     .split(" ")
     .filter(Boolean)
@@ -109,13 +110,13 @@ export function industryTermPatternSource(normalizedTerm: string): string {
 }
 
 /** Count whole-word mentions of each term in a text (TS twin of the SQL count in the refresh route). */
-export function countIndustryMentions(text: string, terms: string[]): Record<string, number> {
+export function countTermMentions(text: string, terms: string[]): Record<string, number> {
   const haystack = text.toLowerCase();
   const counts: Record<string, number> = {};
   for (const raw of terms) {
-    const term = normalizeIndustryTerm(raw);
+    const term = normalizeFilterTerm(raw);
     if (term) {
-      counts[term] = haystack.match(new RegExp(industryTermPatternSource(term), "g"))?.length ?? 0;
+      counts[term] = haystack.match(new RegExp(filterTermPatternSource(term), "g"))?.length ?? 0;
     }
   }
   return counts;
@@ -126,12 +127,26 @@ export function countIndustryMentions(text: string, terms: string[]): Record<str
  * but the description must repeat the term, so one passing mention ("our finance team") does not
  * exclude an otherwise unrelated job.
  */
-function mentionsIndustry(job: RankableJob, industry: string): boolean {
-  const term = normalizeIndustryTerm(industry);
+export function mentionsExcludedIndustry(
+  job: Pick<RankableJob, "companyName" | "title" | "descriptionTermMentions">,
+  industry: string,
+): boolean {
+  const term = normalizeFilterTerm(industry);
   if (!term) return false;
-  const pattern = new RegExp(industryTermPatternSource(term));
+  const pattern = new RegExp(filterTermPatternSource(term));
   if (pattern.test(`${job.companyName} ${job.title}`.toLowerCase())) return true;
-  return (job.descriptionIndustryMentions[term] ?? 0) >= INDUSTRY_DESCRIPTION_MIN_MENTIONS;
+  return (job.descriptionTermMentions[term] ?? 0) >= INDUSTRY_DESCRIPTION_MIN_MENTIONS;
+}
+
+/**
+ * A word to avoid describes the job itself ("on-call", "relocation"), so one mention in the title or description is
+ * enough, unlike an industry. The company name is not checked: avoiding a company is what excluded companies are for.
+ */
+export function mentionsAvoidedTerm(job: Pick<RankableJob, "title" | "descriptionTermMentions">, word: string): boolean {
+  const term = normalizeFilterTerm(word);
+  if (!term) return false;
+  if (new RegExp(filterTermPatternSource(term)).test(job.title.toLowerCase())) return true;
+  return (job.descriptionTermMentions[term] ?? 0) >= 1;
 }
 
 /** Evaluate hard exclusion rules and return a human-readable filter reason if rejected. */
@@ -167,10 +182,19 @@ export function evaluateHardFilters(
   }
 
   for (const industry of preferences.excluded_industries) {
-    if (mentionsIndustry(job, industry)) {
+    if (mentionsExcludedIndustry(job, industry)) {
       return {
         filteredOut: true,
         filterReason: `Excluded industry: ${industry}`,
+      };
+    }
+  }
+
+  for (const word of preferences.excluded_terms) {
+    if (mentionsAvoidedTerm(job, word)) {
+      return {
+        filteredOut: true,
+        filterReason: `Word to avoid: ${word}`,
       };
     }
   }

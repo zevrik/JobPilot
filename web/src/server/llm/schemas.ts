@@ -11,11 +11,17 @@ export const ParsedPreferencesSchema = z.object({
   nice_to_have_skills: z.array(z.string()).default([]),
   excluded_industries: z.array(z.string()).default([]),
   excluded_companies: z.array(z.string()).default([]),
+  /** Words that hide a job when its title or description mentions them; added by the user, never by the text parser. */
+  excluded_terms: z.array(z.string()).default([]),
   min_salary: z.number().int().nonnegative().nullable().default(null),
   employment_types: z.array(z.string()).default([]),
 });
 
 export type ParsedPreferences = z.infer<typeof ParsedPreferencesSchema>;
+
+/** What Gemini fills when it parses preference text: everything except words to avoid, so the parse contract is unchanged. */
+export const ParsePreferencesOutputSchema = ParsedPreferencesSchema.omit({ excluded_terms: true });
+export type ParsePreferencesOutput = z.infer<typeof ParsePreferencesOutputSchema>;
 
 export const ExtractSkillsOutputSchema = z.object({
   skills: z.array(z.string()),
@@ -149,4 +155,29 @@ export type LlmTaskName =
   | "resumeTips"
   | "tailorBullets"
   | "verifyTailoring"
-  | "agentStep";
+  | "agentStep"
+  | "learnPatterns";
+
+/** Preference changes JobPilot may suggest from the jobs a user saved and dismissed (see web/src/server/learn/). */
+export const LEARN_CHANGE_KINDS = [
+  "avoid_term",
+  "exclude_industry",
+  "exclude_company",
+  "add_role",
+  "add_skill",
+  "set_work_mode",
+] as const;
+export type LearnChangeKind = (typeof LEARN_CHANGE_KINDS)[number];
+
+export const LearnPatternsOutputSchema = z.object({
+  suggestions: z
+    .array(
+      z.object({
+        signal: z.string().min(1).max(8),
+        insight: z.string().min(1).max(240),
+        change: z.object({ kind: z.enum(LEARN_CHANGE_KINDS), value: z.string().min(1).max(80) }),
+      }),
+    )
+    .max(4),
+});
+export type LearnPatternsOutput = z.infer<typeof LearnPatternsOutputSchema>;

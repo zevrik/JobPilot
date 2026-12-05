@@ -150,6 +150,7 @@ function ChipsPanel({ initial, version }: { initial: ParsedPreferences; version:
         <ChipField label="Nice-to-have skills" values={draft.nice_to_have_skills} onChange={(v) => set("nice_to_have_skills", v)} placeholder="Docker" />
         <ChipField label="Excluded industries" tone="negative" values={draft.excluded_industries} onChange={(v) => set("excluded_industries", v)} placeholder="gambling" />
         <ChipField label="Excluded companies" tone="negative" values={draft.excluded_companies} onChange={(v) => set("excluded_companies", v)} placeholder="Company name" />
+        <ChipField label="Words to avoid" tone="negative" values={draft.excluded_terms} onChange={(v) => set("excluded_terms", v)} placeholder="on-call" />
         <ChipField label="Employment types" values={draft.employment_types} onChange={(v) => set("employment_types", v)} placeholder="full-time" />
 
         <div>

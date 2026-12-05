@@ -19,6 +19,7 @@ erDiagram
   users ||--o{ llm_events : "triggers"
   matches ||--o{ resume_tailorings : "tailored_for"
   resumes ||--o{ resume_tailorings : "tailored_from"
+  users ||--o{ preference_suggestions : "decides"
 
   sources {
     serial id PK
@@ -151,6 +152,17 @@ erDiagram
     timestamptz created_at
   }
 
+  preference_suggestions {
+    bigserial id PK
+    uuid user_id FK
+    text kind
+    text value
+    text previous_value
+    jsonb evidence
+    text decision
+    timestamptz decided_at
+  }
+
   llm_cache {
     text key PK
     text task
@@ -194,3 +206,13 @@ erDiagram
   (`bullets_verified`, `bullets_check`, `bullets_unsupported`) count only bullets the AI changed, so
   `bullets_total` minus their sum is the number left unchanged. Rows are deleted with their user, match or resume.
   Refresh never prunes a match that has a tailoring.
+- `preferences.parsed.excluded_terms` (no migration; `parsed` is JSONB): words to avoid. A job whose title or
+  description mentions one (whole word, once is enough) is filtered out; the company name is not checked.
+  Re-parsing a preferences text keeps the existing words to avoid.
+- `preference_suggestions` (migration 0008): the user's decisions on suggested preference changes, one row per
+  (user, kind, lower(value)). `kind` is `avoid_term`, `exclude_industry`, `exclude_company`, `add_role`,
+  `add_skill` or `set_work_mode`; `decision` is `applied`, `rejected` or `undone`. `previous_value` holds
+  the work mode before a `set_work_mode` change, so undo can restore it. `evidence` holds only the counts
+  (saved and dismissed jobs matching the change, of how many), recomputed on the server. Suggestions themselves
+  are not stored: an analysis is recomputed on request. Rows are deleted with their user; "Allow again" deletes
+  one.

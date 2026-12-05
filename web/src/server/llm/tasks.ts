@@ -20,6 +20,14 @@ import {
   EXTRACT_SKILLS_SYSTEM,
 } from "@/server/llm/prompts/extract-skills";
 import {
+  buildLearnPatternsPrompt,
+  LEARN_PATTERNS_PROMPT_VERSION,
+  LEARN_PATTERNS_SYSTEM,
+  MAX_LEARN_SIGNALS,
+  MAX_SIGNAL_EXAMPLE_CHARS,
+  type LearnPatternsInput,
+} from "@/server/llm/prompts/learn-patterns";
+import {
   buildParsePreferencesPrompt,
   PARSE_PREFERENCES_PROMPT_VERSION,
   PARSE_PREFERENCES_SYSTEM,
@@ -51,13 +59,16 @@ import {
   AgentStepOutputSchema,
   ExplainMatchOutputSchema,
   ExtractSkillsOutputSchema,
-  ParsedPreferencesSchema,
+  LearnPatternsOutputSchema,
+  ParsePreferencesOutputSchema,
   ResumeTipsOutputSchema,
   TailorBulletsOutputSchema,
   VerifyTailoringOutputSchema,
   type AgentStepOutput,
   type ExplainMatchOutput,
+  type LearnPatternsOutput,
   type ParsedPreferences,
+  type ParsePreferencesOutput,
   type ResumeTipsOutput,
   type TailorBulletsOutput,
   type VerifyTailoringOutput,
@@ -68,13 +79,13 @@ import { normalizeExtractedSkills } from "@/server/llm/skills-taxonomy";
 export async function parsePreferences(
   rawText: string,
   userId: string | null,
-): Promise<GenerateJsonResult<ParsedPreferences>> {
+): Promise<GenerateJsonResult<ParsePreferencesOutput>> {
   const capped = rawText.trim().slice(0, 1000);
   return generateJson({
     task: "parsePreferences",
     promptVersion: PARSE_PREFERENCES_PROMPT_VERSION,
     input: { rawText: capped },
-    schema: ParsedPreferencesSchema,
+    schema: ParsePreferencesOutputSchema,
     userId,
     systemInstruction: PARSE_PREFERENCES_SYSTEM,
     userPrompt: buildParsePreferencesPrompt(capped),
@@ -166,6 +177,15 @@ export function buildFallbackExplanation(params: {
   return { summary, why_fit, gaps };
 }
 
+/**
+ * Preferences as the explanation sees them. Words to avoid came later; leaving out the list while it is empty keeps
+ * the prompt and cache key of every earlier explanation unchanged, so those answers are not paid for again.
+ */
+export function preferencesForExplanation(preferences: ParsedPreferences): Record<string, unknown> {
+  if (preferences.excluded_terms.length > 0) return preferences;
+  return Object.fromEntries(Object.entries(preferences).filter(([key]) => key !== "excluded_terms"));
+}
+
 /** Task C: Generate match explanation and skill-gap analysis for one job. */
 export async function explainMatch(params: {
   preferences: ParsedPreferences;
@@ -185,11 +205,12 @@ export async function explainMatch(params: {
     description: params.job.description.slice(0, MAX_JOB_DESCRIPTION_CHARS),
   };
 
+  const preferences = preferencesForExplanation(params.preferences);
   return generateJson({
     task: "explainMatch",
     promptVersion: EXPLAIN_MATCH_PROMPT_VERSION,
     input: {
-      preferences: params.preferences,
+      preferences,
       userSkills: params.userSkills,
       job: trimmedJob,
     },
@@ -197,7 +218,7 @@ export async function explainMatch(params: {
     userId: params.userId,
     systemInstruction: EXPLAIN_MATCH_SYSTEM,
     userPrompt: buildExplainMatchPrompt({
-      preferences: params.preferences,
+      preferences,
       userSkills: params.userSkills,
       job: trimmedJob,
     }),
@@ -336,5 +357,29 @@ export async function agentStep(
     userId,
     systemInstruction: ASK_AGENT_SYSTEM,
     userPrompt: buildAskAgentPrompt(capped),
+  });
+}
+
+/** Task: turn signals from the jobs a user saved and dismissed into at most 4 suggested preference changes. */
+export async function learnPatterns(
+  input: LearnPatternsInput,
+  userId: string | null,
+): Promise<GenerateJsonResult<LearnPatternsOutput>> {
+  const capped: LearnPatternsInput = {
+    ...input,
+    signals: input.signals.slice(0, MAX_LEARN_SIGNALS).map((s) => ({
+      ...s,
+      value: s.value.slice(0, 80),
+      example: s.example ? s.example.slice(0, MAX_SIGNAL_EXAMPLE_CHARS) : null,
+    })),
+  };
+  return generateJson<LearnPatternsOutput>({
+    task: "learnPatterns",
+    promptVersion: LEARN_PATTERNS_PROMPT_VERSION,
+    input: capped,
+    schema: LearnPatternsOutputSchema,
+    userId,
+    systemInstruction: LEARN_PATTERNS_SYSTEM,
+    userPrompt: buildLearnPatternsPrompt(capped),
   });
 }

@@ -6,6 +6,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useMemo, useState } from "react";
 
 import { CardListSkeleton, EmptyState, ErrorState, PageHeader } from "@/components/layout/page-parts";
+import { LearnBanner } from "@/components/learn/learn-banner";
 import { JobDrawer } from "@/components/matches/job-drawer";
 import { MatchFiltersBar } from "@/components/matches/match-filters-bar";
 import { MatchCard } from "@/components/matches/match-card";
@@ -185,6 +186,7 @@ function MatchesViewInner() {
   return (
     <div>
       {header}
+      {hasPreferences && <LearnBanner />}
       <ResumeRankingPanel canRank={hasPreferences} onRank={onRefresh} />
       {!hasPreferences ? (
         <EmptyState

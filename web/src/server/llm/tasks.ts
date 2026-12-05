@@ -1,6 +1,13 @@
 import "server-only";
 
+import { QUESTION_MAX } from "@/lib/limits";
 import { generateJson, type GenerateJsonResult } from "@/server/llm/client";
+import {
+  ASK_AGENT_PROMPT_VERSION,
+  ASK_AGENT_SYSTEM,
+  buildAskAgentPrompt,
+  type AgentStepInput,
+} from "@/server/llm/prompts/ask-agent";
 import {
   buildExplainMatchPrompt,
   EXPLAIN_MATCH_PROMPT_VERSION,
@@ -40,12 +47,15 @@ import {
   type VerifyTailoringInput,
 } from "@/server/llm/prompts/verify-tailoring";
 import {
+  AgentFinalStepOutputSchema,
+  AgentStepOutputSchema,
   ExplainMatchOutputSchema,
   ExtractSkillsOutputSchema,
   ParsedPreferencesSchema,
   ResumeTipsOutputSchema,
   TailorBulletsOutputSchema,
   VerifyTailoringOutputSchema,
+  type AgentStepOutput,
   type ExplainMatchOutput,
   type ParsedPreferences,
   type ResumeTipsOutput,
@@ -306,5 +316,25 @@ export async function verifyTailoring(
     userId,
     systemInstruction: VERIFY_TAILORING_SYSTEM,
     userPrompt: buildVerifyTailoringPrompt(capped),
+  });
+}
+
+/**
+ * Task G: one Ask JobPilot step: the next tool call, or the final answer. On the last step the schema allows only
+ * the answer. Each step is one cached, budgeted call; the input holds every earlier tool result.
+ */
+export async function agentStep(
+  input: AgentStepInput,
+  userId: string | null,
+): Promise<GenerateJsonResult<AgentStepOutput>> {
+  const capped: AgentStepInput = { ...input, question: input.question.trim().slice(0, QUESTION_MAX) };
+  return generateJson<AgentStepOutput>({
+    task: "agentStep",
+    promptVersion: ASK_AGENT_PROMPT_VERSION,
+    input: capped,
+    schema: capped.mustAnswer ? AgentFinalStepOutputSchema : AgentStepOutputSchema,
+    userId,
+    systemInstruction: ASK_AGENT_SYSTEM,
+    userPrompt: buildAskAgentPrompt(capped),
   });
 }

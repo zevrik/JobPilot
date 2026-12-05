@@ -3,6 +3,7 @@
 import {
   Activity,
   Bookmark,
+  Bot,
   BriefcaseBusiness,
   FileText,
   FilterX,
@@ -30,6 +31,7 @@ import { cn } from "@/lib/utils";
 const NAV_ITEMS = [
   { href: "/app/onboarding", label: "Get started", icon: Sparkles },
   { href: "/app/matches", label: "Matches", icon: BriefcaseBusiness },
+  { href: "/app/ask", label: "Ask JobPilot", icon: Bot },
   { href: "/app/resume", label: "Resume score", icon: FileText },
   { href: "/app/filtered", label: "Filtered out", icon: FilterX },
   { href: "/app/saved", label: "Saved", icon: Bookmark },

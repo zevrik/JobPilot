@@ -250,3 +250,91 @@ export interface TailorResult {
   notice: string | null;
   createdAt: string;
 }
+
+// Ask JobPilot: an agent that answers a question about the user's matches with tools and shows every step.
+
+export type AgentToolName = "search_jobs" | "explain_match" | "compare_jobs";
+export type AgentSort = "score" | "newest" | "salary";
+
+/** Search filters a step used, defaults filled in. */
+export interface AgentSearchArgs {
+  keywords: string;
+  remoteOnly: boolean;
+  minSalary: number | null;
+  currency: string | null;
+  statuses: MatchStatus[];
+  minScore: number;
+  sort: AgentSort;
+  includeFilteredOut: boolean;
+  limit: number;
+}
+
+/** A job a tool returned; `id` is the match id the agent cites as [#id]. */
+export interface AgentJob {
+  id: number;
+  title: string;
+  company: string;
+  location: string | null;
+  isRemote: boolean;
+  salaryMin: number | null;
+  salaryMax: number | null;
+  currency: string | null;
+  score: number;
+  status: MatchStatus;
+  postedAt: string | null;
+  skills: string[];
+  /** Job skills the user has (resume skills and preferred skills). */
+  yourSkills: string[];
+  /** Why the user's filters hide it, or null when it is visible. */
+  hiddenReason: string | null;
+}
+
+export interface AgentStep {
+  /** 1-based. */
+  index: number;
+  tool: AgentToolName;
+  /** The model's one-line reason for this step. */
+  thought: string;
+  search: AgentSearchArgs | null;
+  /** explain_match: one id; compare_jobs: the ids asked for. */
+  matchIds: number[];
+  summary: string;
+  jobs: AgentJob[];
+  /** A tool error the model was shown (bad id, repeated call...). */
+  error: string | null;
+  /** The exact JSON the model received from the tool. */
+  raw: string;
+  ms: number;
+  /** The model's decision came from the cache (no AI call). */
+  cacheHit: boolean;
+}
+
+export interface AgentPick {
+  job: AgentJob;
+  reason: string;
+}
+
+export interface AgentGrounding {
+  /** Different jobs the answer cited (picks and [#id] references). */
+  cited: number;
+  /** Cited jobs a tool returned in this run. */
+  verified: number;
+  /** Cited ids no tool returned: removed from the answer. */
+  removed: number[];
+}
+
+export type AgentStopReason = "answered" | "ai_limit" | "ai_error";
+
+export interface AgentRun {
+  answer: { summary: string; picks: AgentPick[] };
+  grounding: AgentGrounding;
+  stopReason: AgentStopReason;
+  notice: string | null;
+  usage: { aiSteps: number; cacheHits: number; simulated: boolean; ms: number };
+}
+
+/** One line of the POST /api/ask stream (NDJSON). */
+export type AskEvent =
+  | { type: "step"; step: AgentStep }
+  | { type: "done"; run: AgentRun }
+  | { type: "error"; code: string; message: string };

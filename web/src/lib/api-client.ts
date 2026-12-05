@@ -5,6 +5,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { fetchWithAuth, useAuth } from "@/components/providers/auth-provider";
 import { useToast } from "@/components/ui/toast";
 import type {
+  AskEvent,
   ExplainResult,
   MatchItem,
   MatchStatus,
@@ -21,6 +22,7 @@ import type {
   TailorResult,
 } from "@/lib/api-types";
 import { DEFAULT_FILTERS, filtersToQuery, type MatchFilters } from "@/lib/match-filters";
+import { createLineSplitter } from "@/lib/ndjson";
 
 /** Error carrying the API's { error: { code, message } } payload. */
 export class ApiError extends Error {
@@ -53,6 +55,50 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
   const headers = new Headers(init.headers);
   if (init.body !== undefined) headers.set("content-type", "application/json");
   return parseResponse<T>(await fetchWithAuth(path, { ...init, headers }));
+}
+
+/**
+ * Ask JobPilot: POST the question and read the NDJSON stream, calling `onEvent` for each step and then for the
+ * answer or an error. A request refused before the run starts (auth, input, no matches) throws ApiError; a stream
+ * that ends without an answer is reported as an error event.
+ */
+export async function askJobPilot(
+  question: string,
+  onEvent: (event: AskEvent) => void,
+  signal?: AbortSignal,
+): Promise<void> {
+  const res = await fetchWithAuth("/api/ask", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ question }),
+    signal,
+  });
+  if (!res.ok || !res.body) {
+    await parseResponse(res);
+    throw new ApiError(`Request failed (${res.status})`, res.status, "UNKNOWN");
+  }
+  let finished = false;
+  const handle = (line: string) => {
+    let event: AskEvent;
+    try {
+      event = JSON.parse(line) as AskEvent;
+    } catch {
+      return;
+    }
+    if (event.type !== "step") finished = true;
+    onEvent(event);
+  };
+  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+  const lines = createLineSplitter();
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    lines.push(value).forEach(handle);
+  }
+  lines.flush().forEach(handle);
+  if (!finished) {
+    onEvent({ type: "error", code: "STREAM_CUT", message: "The answer was cut off before it finished. Try again." });
+  }
 }
 
 /** Public (unauthenticated) JSON GET. */

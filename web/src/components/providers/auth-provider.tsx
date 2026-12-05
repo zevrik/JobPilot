@@ -18,6 +18,7 @@ import {
   type ReactNode,
 } from "react";
 
+import { clearAskHistory } from "@/lib/ask-history";
 import { getFirebaseAuth, googleProvider } from "@/lib/firebase";
 
 export interface DbUser {
@@ -129,6 +130,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     setDbUser(null);
     queryClient.clear();
+    clearAskHistory();
     router.replace("/");
   }, [queryClient, router]);
 

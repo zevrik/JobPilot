@@ -50,6 +50,11 @@ postings from public company job boards against it, and every score comes with i
   sharing a link keeps them.
 - **See why jobs were hidden.** Jobs removed by your filters are listed under **Filtered out** with the reason,
   and you can show any of them anyway.
+- **Ask JobPilot, an agent that shows its work.** Ask a question in your own words, for example "remote Python
+  jobs paying over $120k that I haven't applied to: which one fits my resume best?". Gemini answers it by calling
+  three tools on your own matches (search, explain one job, compare jobs), up to 5 steps. The page shows each step
+  as it happens: why the agent took it, what it asked for and which jobs came back. Every job the answer cites
+  links to a real match, and any claim about a job the agent never looked up is removed before you see it.
 
 **Track your applications**
 
@@ -104,7 +109,10 @@ Measured numbers (jobs collected, duplicates removed, cache hit rate, tests, Lig
    relevant are picked first: your work mode, then role words, then skills, then newest.
 4. **Explain.** Gemini explains the top 3 matches. Every AI answer is cached, so repeating a request costs one
    database read.
-5. **Notify.** If you opted in, a Vercel Cron job emails you new matches each week through Resend.
+5. **Answer questions.** In Ask JobPilot, each step Gemini picks one tool and returns its choice as JSON. The
+   server checks it against a schema, runs the tool as a database query limited to your matches, and passes the
+   result to the next step. The steps stream to the page as they finish.
+6. **Notify.** If you opted in, a Vercel Cron job emails you new matches each week through Resend.
 
 ```mermaid
 flowchart LR
@@ -284,12 +292,19 @@ disposable local Postgres. CI also requires 90% coverage on the rule modules (`n
   hand. Re-runs never duplicate rows, because saves are keyed on source and external id.
 - **Rules for ranking, AI only where language matters.** Ranking thousands of jobs with a model would be slow,
   expensive, and hard to explain or test. Plain code scores every job in milliseconds, shows its breakdown, and is
-  pinned by unit tests. Gemini only parses preferences, extracts resume skills, writes tips, explains the top 3
-  and tailors resume bullets.
+  pinned by unit tests. Gemini only parses preferences, extracts resume skills, writes tips, explains the top 3,
+  tailors resume bullets and picks the next step in Ask JobPilot (the tools it picks are plain SQL).
 - **AI rewrites are checked, not trusted.** A rewritten resume bullet can quietly invent a number, a tool or a
   "led". So the rewrite is checked by rules that cannot hallucinate: every number, skill, name and leadership word
   must already be in that bullet. A second, separate Gemini request then looks for claims the rules cannot see,
   such as an invented result. Anything not in the resume is shown in red and is never included in the copy.
+- **The agent shows its work, and its answer is checked.** Ask JobPilot uses no agent framework. Each step is one
+  Gemini request that must return a tool choice as JSON, checked against a schema. The three tools are fixed,
+  parameterized queries limited to your own matches, so the model never writes SQL and nothing it returns is
+  executed. Tool results go back to the model marked as untrusted data. A run has at most 5 steps, the last one may
+  only answer, and each live step counts against the daily AI budget. Before the answer is shown, every job id it
+  cites is checked against the jobs the tools returned, and sentences or picks that cite any other id are removed.
+  If the AI stops partway, you get the best-scoring jobs found so far, labelled as rule-based.
 - **Every Gemini answer is cached.** The free tier has a small daily quota, and the same prompts repeat. Answers are
   stored under `sha256(task | promptVersion | model | input)`, so a repeat costs one database read. Changing a
   prompt or model never serves an old answer.
@@ -317,6 +332,9 @@ disposable local Postgres. CI also requires 90% coverage on the rule modules (`n
   rule-based explanations and a notice.
 - Text matching assumes English postings. A minimum salary only removes jobs that publish a salary.
 - Matches search covers your top 250 matches for the current filters.
+- Ask JobPilot answers one question at a time: a new question does not see the previous answer. It works only from
+  your current matches, and each question uses up to 5 of your daily AI calls (the same question again on the same
+  day is answered from the cache).
 - The weekly email needs a Resend account; without a verified domain, Resend only delivers to its own account
   owner.
 - Free-tier hosting: the first request after a quiet period can be slower.

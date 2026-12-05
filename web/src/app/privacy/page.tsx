@@ -9,7 +9,7 @@ export const metadata: Metadata = {
   description: "What JobPilot stores about you, who processes it, how long it is kept, and how to export or delete it.",
 };
 
-const UPDATED = "4 December 2026";
+const UPDATED = "5 December 2026";
 
 function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (
@@ -36,7 +36,7 @@ const PROCESSORS: { name: string; role: string; data: string }[] = [
   { name: "Google Firebase Authentication", role: "Sign-in with Google", data: "Your Google account email, name and sign-in records" },
   { name: "Neon (PostgreSQL)", role: "Database", data: "Everything in the table above" },
   { name: "Vercel", role: "Hosting the website", data: "Requests to the site, including standard request logs" },
-  { name: "Google Gemini API", role: "AI features", data: "The text you ask it to work on: your preferences text, resume text (skills, tips and the tailoring fact-check), resume bullet points with job details (tailoring), and job details with your skills (match summaries)" },
+  { name: "Google Gemini API", role: "AI features", data: "The text you ask it to work on: your preferences text, resume text (skills, tips and the tailoring fact-check), resume bullet points with job details (tailoring), job details with your skills (match summaries), and your Ask JobPilot questions with your skills, preferences and the details of matching jobs (Ask JobPilot)" },
   { name: "Resend", role: "Sending the weekly email (only if you turn it on)", data: "Your email address and the email's content" },
   { name: "Sentry", role: "Error reports", data: "Error messages and stack traces only: no request bodies, headers, cookies or user details" },
 ];
@@ -104,7 +104,8 @@ export default function PrivacyPage() {
           <p>
             <strong>AI response cache.</strong> To save cost, AI answers are stored under a one-way fingerprint of the input,
             with no link to any account. A cached answer can contain details from what was sent (for example a list of
-            skills). The cache has no automatic expiry yet.
+            skills, or the search words and answer for an Ask JobPilot question). Ask JobPilot questions are not otherwise
+            stored on the server. The cache has no automatic expiry yet.
           </p>
         </Section>
 
@@ -112,6 +113,10 @@ export default function PrivacyPage() {
           <ul className="list-disc space-y-1.5 pl-5">
             <li>Your sign-in session (stored by Firebase in the browser&apos;s IndexedDB), until you sign out.</li>
             <li>Your theme, ranking options and the last role you scored a resume for (localStorage).</li>
+            <li>
+              Your last 10 Ask JobPilot questions and answers (sessionStorage), until you sign out, press Clear or close the
+              tab.
+            </li>
           </ul>
         </Section>
 

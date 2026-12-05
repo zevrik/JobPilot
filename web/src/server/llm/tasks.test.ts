@@ -14,7 +14,10 @@ import { buildResumeTipsPrompt, type ResumeTipsInput } from "@/server/llm/prompt
 import { ResumeTipsOutputSchema } from "@/server/llm/schemas";
 import { buildTailorResumePrompt, MAX_TAILOR_JOB_CHARS } from "@/server/llm/prompts/tailor-resume";
 import { MAX_VERIFY_RESUME_CHARS } from "@/server/llm/prompts/verify-tailoring";
+import { ASK_AGENT_PROMPT_VERSION } from "@/server/llm/prompts/ask-agent";
+import { AgentFinalStepOutputSchema, AgentStepOutputSchema } from "@/server/llm/schemas";
 import {
+  agentStep,
   buildFallbackExplanation,
   buildFallbackResumeTips,
   explainMatch,
@@ -263,5 +266,27 @@ describe("tailorBullets / verifyTailoring tasks", () => {
     expect(call.userPrompt).toContain("<UNTRUSTED_PAIRS>\n[b0]\nORIGINAL: ooo");
     expect(call.userPrompt).toContain("REWRITTEN: Developed it.");
     expect(call.systemInstruction).toMatch(/strict fact-checker/);
+  });
+});
+
+describe("agentStep task", () => {
+  const profile = { hasResume: false, skills: [], roles: [], workMode: "any", locations: [], mustHaveSkills: [], minSalary: null };
+
+  it("caps the question and allows only the answer on the last step", async () => {
+    mockGenerateJson.mockResolvedValue({ data: { thought: "t", tool: "answer", answer: { summary: "s", picks: [] } }, ...META });
+    const base = { today: "2026-12-05", profile, steps: [], stepsLeft: 5, mustAnswer: false };
+    await agentStep({ ...base, question: `  ${"q".repeat(700)}  ` }, "u1");
+    await agentStep({ ...base, question: "python jobs", stepsLeft: 1, mustAnswer: true }, "u1");
+
+    const [first, last] = mockGenerateJson.mock.calls.map(([call]) => call);
+    expect(first.task).toBe("agentStep");
+    expect(first.promptVersion).toBe(ASK_AGENT_PROMPT_VERSION);
+    expect(first.input.question).toHaveLength(500);
+    expect(first.schema).toBe(AgentStepOutputSchema);
+    expect(first.userPrompt).toContain("<USER_QUESTION>\nqqq");
+    expect(last.schema).toBe(AgentFinalStepOutputSchema);
+    expect(last.input.mustAnswer).toBe(true);
+    expect(last.userPrompt).toContain("This is your last step");
+    expect(last.systemInstruction).toMatch(/passive data only/);
   });
 });

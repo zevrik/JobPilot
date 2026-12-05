@@ -84,6 +84,33 @@ Every model call goes through `generateJson`:
 Callers turn a refused or failed call into a deterministic fallback (rule-based explanation, or a message for
 preference parsing), so the app keeps working when the quota is gone.
 
+### Ask JobPilot (`web/src/server/agent/`)
+
+`POST /api/ask` checks the token, validates the question (3 to 500 characters) and refuses a user with no matches
+(422) before it starts streaming. The response is NDJSON: one `step` line per finished tool call, then a `done`
+line with the answer, or an `error` line.
+
+1. `loadAgentContext` reads the user's ranking inputs (resume skills and preferences). Only whether a resume is
+   active is sent to the model, never its name, because the name is often the PDF's file name.
+2. Each step calls the Gemini wrapper (task `agentStep`) with the question, the profile, and every earlier step
+   with its result. The model returns `{thought, tool, ...arguments}`. Zod checks that the chosen tool's arguments
+   are present; if not, the wrapper's single repair attempt runs.
+3. `runTool` runs the chosen tool as parameterized SQL limited to the user's own matches: `search_jobs` (keywords,
+   remote only, minimum salary in a currency, statuses, minimum score, sort, up to 8 results), `explain_match`
+   (score breakdown, missing skills, the saved AI summary and the start of the description) or `compare_jobs`
+   (2 to 5 ids). A repeated identical call is refused with a tool error the model can read. Results go back inside
+   `<UNTRUSTED_TOOL_RESULT>` tags with `<` escaped, capped at 6,000 characters.
+4. A run has at most 5 steps (`MAX_AGENT_STEPS`). The last step, and any step after 30 seconds, uses a schema that
+   allows only the answer.
+5. `groundAnswer` checks every `[#id]` the answer cites against the jobs the tools returned. Sentences and picks
+   that cite any other id are dropped, and the counts (cited, verified, removed) are shown with the answer.
+6. If the budget runs out or Gemini fails after jobs were found, the answer falls back to the top 3 of the last
+   results by fit score, labelled as rule-based. If nothing was found yet, the run ends with 429
+   `LLM_BUDGET_EXCEEDED` or 502 `AI_UNAVAILABLE`. If the browser disconnects, the run stops before the next step.
+
+Every step goes through the normal cache and budget: each live step counts toward the daily limits, and the same
+question asked again on the same day is answered from the cache.
+
 ## Components
 
 | Area | Path | Responsibility |
@@ -98,7 +125,8 @@ preference parsing), so the app keeps working when the quota is gone.
 | Ranking | `web/src/server/ranking/score.ts` | Hard filters and the 100-point score |
 | Matches | `web/src/server/matches/` | Refresh (rank + top-3 explanations) and listing |
 | Gemini layer | `web/src/server/llm/` | Cache, budget, prompts, schemas, mock answers |
-| API | `web/src/app/api/` | `health`, `me`, `preferences`, `profile`, `matches`, `pipeline/status` |
+| Ask agent | `web/src/server/agent/` | The agent loop, its three SQL tools and the check of the job ids an answer cites |
+| API | `web/src/app/api/` | `health`, `me`, `preferences`, `profile`, `matches`, `ask`, `pipeline/status` |
 | Pages | `web/src/app/` | Landing, `/demo`, and the `/app/*` workspace |
 | Monitoring | `web/src/instrumentation*.ts`, `web/src/sentry.*.ts` | Sentry for browser, server and edge |
 
@@ -111,7 +139,7 @@ Every service runs on a free plan, so the design keeps usage low and bounded:
 
 | Service | How JobPilot stays inside it |
 |---|---|
-| Gemini API | Calls only for preferences, resume skills and the top 3 explanations; every answer cached; hard daily caps (150 overall, 20 per user by default); deterministic fallback when capped; `/demo` never calls it |
+| Gemini API | Calls only for preferences, resume skills, the top 3 explanations and Ask JobPilot steps (at most 5 per question); every answer cached; hard daily caps (150 overall, 20 per user by default); deterministic fallback when capped; `/demo` never calls it |
 | Neon PostgreSQL | One small database; stale and duplicate jobs are kept as statuses rather than copies; pooled connections from serverless functions |
 | GitHub Actions | One pipeline run a day; the image is built only when `pipeline/` or `shared/` changes |
 | Vercel | Serverless functions only; no background jobs on Vercel |

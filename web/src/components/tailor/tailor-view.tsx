@@ -12,11 +12,13 @@ import {
   XCircle,
   type LucideIcon,
 } from "lucide-react";
+import { m } from "motion/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { EmptyState, ErrorState, PageHeader } from "@/components/layout/page-parts";
+import { CountUp, ENTER, FadeIn, staggerDelay } from "@/components/motion/primitives";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -180,7 +182,7 @@ function ResultView({ result }: { result: TailorResult }) {
   ];
 
   return (
-    <div className="space-y-4">
+    <FadeIn className="space-y-4">
       <Card className="p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-base font-semibold">Fact-check</h2>
@@ -196,7 +198,7 @@ function ResultView({ result }: { result: TailorResult }) {
             return (
               <li key={key} className="inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-1 text-sm">
                 <Icon className={cn("h-4 w-4", tone)} aria-hidden="true" />
-                <span className="font-semibold tabular-nums">{count}</span>
+                <CountUp value={count} duration={0.6} className="font-semibold tabular-nums" />
                 <span className="text-muted-foreground">{label.toLowerCase()}</span>
               </li>
             );
@@ -241,10 +243,10 @@ function ResultView({ result }: { result: TailorResult }) {
       </div>
 
       <ol className="space-y-3" aria-label="Bullet points">
-        {result.bullets.map((b) => (
-          <li key={b.id}>
+        {result.bullets.map((b, i) => (
+          <m.li key={b.id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ ...ENTER, delay: 0.1 + staggerDelay(i) }}>
             <BulletCard bullet={b} />
-          </li>
+          </m.li>
         ))}
       </ol>
 
@@ -266,7 +268,7 @@ function ResultView({ result }: { result: TailorResult }) {
           </li>
         </ol>
       </details>
-    </div>
+    </FadeIn>
   );
 }
 
@@ -408,18 +410,20 @@ export function TailorView({ matchId }: { matchId: number }) {
       </Card>
 
       {running && (
-        <Card className="p-5" role="status" aria-live="polite">
-          <p className="flex items-center gap-2 text-sm font-medium">
-            <Loader2 className="h-4 w-4 animate-spin text-primary" aria-hidden="true" />
-            Tailoring your resume…
-          </p>
-          <ol className="mt-3 list-decimal space-y-1 pl-9 text-sm text-muted-foreground">
-            <li>Finding the bullet points most relevant to this job</li>
-            <li>Rewriting them for the job, without adding facts</li>
-            <li>Fact-checking every change against your resume</li>
-          </ol>
-          <p className="mt-3 text-xs text-muted-foreground">Usually a few seconds; up to a minute when the AI is busy.</p>
-        </Card>
+        <FadeIn>
+          <Card className="p-5" role="status" aria-live="polite">
+            <p className="flex items-center gap-2 text-sm font-medium">
+              <Loader2 className="h-4 w-4 animate-spin text-primary" aria-hidden="true" />
+              Tailoring your resume…
+            </p>
+            <ol className="mt-3 list-decimal space-y-1 pl-9 text-sm text-muted-foreground">
+              <li>Finding the bullet points most relevant to this job</li>
+              <li>Rewriting them for the job, without adding facts</li>
+              <li>Fact-checking every change against your resume</li>
+            </ol>
+            <p className="mt-3 text-xs text-muted-foreground">Usually a few seconds; up to a minute when the AI is busy.</p>
+          </Card>
+        </FadeIn>
       )}
 
       {error && !running && (

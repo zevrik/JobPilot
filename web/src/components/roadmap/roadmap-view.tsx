@@ -2,9 +2,11 @@
 
 import { GraduationCap, Route, Sparkles } from "lucide-react";
 import Link from "next/link";
+import { AnimatePresence, m } from "motion/react";
 import { useState } from "react";
 
 import { CardListSkeleton, EmptyState, ErrorState, PageHeader } from "@/components/layout/page-parts";
+import { FadeIn, GrowBar, listItemMotion, staggerDelay } from "@/components/motion/primitives";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { useRoadmap, useRoadmapPlan } from "@/lib/api-client";
@@ -59,7 +61,7 @@ function ThresholdPicker({ value, onChange }: { value: RoadmapThreshold; onChang
 function SkillRow({ skill, rank, t, best }: { skill: RoadmapSkill; rank: number; t: RoadmapThreshold; best: number }) {
   const { up, down } = skill.impact[t];
   return (
-    <li>
+    <m.li {...listItemMotion(rank - 1)}>
       <Card className="p-4">
         <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
           <h3 className="text-base font-semibold">
@@ -71,7 +73,8 @@ function SkillRow({ skill, rank, t, best }: { skill: RoadmapSkill; rank: number;
           </p>
         </div>
         <div className="mt-2 h-1.5 rounded-full bg-muted" aria-hidden="true">
-          <div className="h-1.5 rounded-full bg-primary" style={{ width: `${Math.max(4, (up / best) * 100)}%` }} />
+          {/* Keyed by the line, so the bar grows again when the line changes. */}
+          <GrowBar key={t} pct={Math.max(4, (up / best) * 100)} delay={0.1} className="h-1.5 rounded-full bg-primary" />
         </div>
         <p className="mt-2 text-sm text-muted-foreground">
           {down > 0
@@ -80,7 +83,7 @@ function SkillRow({ skill, rank, t, best }: { skill: RoadmapSkill; rank: number;
           Listed by {jobs(skill.jobsAsking)} you were matched with.
         </p>
       </Card>
-    </li>
+    </m.li>
   );
 }
 
@@ -97,26 +100,28 @@ function Plan({ plan }: { plan: RoadmapPlanData }) {
   }
   return (
     <div className="space-y-3">
-      {plan.plans.map((p) => (
-        <Card key={p.skill} className="p-4">
-          <h3 className="text-base font-semibold">{p.skill}</h3>
-          <p className="mt-0.5 text-xs font-medium text-muted-foreground">
-            From the ranking code: +{jobs(p.up)} would reach {plan.threshold}
-            {p.down > 0 ? `, ${int(p.down)} would drop below, net ${signed(p.up - p.down)}` : ""}.
-          </p>
-          {p.why && <p className="mt-2 text-sm">{p.why}</p>}
-          <ol className="mt-3 list-decimal space-y-1 pl-5 text-sm">
-            {p.steps.map((s) => (
-              <li key={s}>{s}</li>
-            ))}
-          </ol>
-          {p.project && (
-            <p className="mt-3 text-sm">
-              <span className="font-medium">Project: </span>
-              {p.project}
+      {plan.plans.map((p, i) => (
+        <FadeIn key={p.skill} delay={staggerDelay(i, 0.08)}>
+          <Card className="p-4">
+            <h3 className="text-base font-semibold">{p.skill}</h3>
+            <p className="mt-0.5 text-xs font-medium text-muted-foreground">
+              From the ranking code: +{jobs(p.up)} would reach {plan.threshold}
+              {p.down > 0 ? `, ${int(p.down)} would drop below, net ${signed(p.up - p.down)}` : ""}.
             </p>
-          )}
-        </Card>
+            {p.why && <p className="mt-2 text-sm">{p.why}</p>}
+            <ol className="mt-3 list-decimal space-y-1 pl-5 text-sm">
+              {p.steps.map((s) => (
+                <li key={s}>{s}</li>
+              ))}
+            </ol>
+            {p.project && (
+              <p className="mt-3 text-sm">
+                <span className="font-medium">Project: </span>
+                {p.project}
+              </p>
+            )}
+          </Card>
+        </FadeIn>
       ))}
       <p className="text-xs text-muted-foreground">
         Plan written by AI{plan.simulated ? " (mock answer: development mode)" : ""}. The job counts come from the ranking
@@ -213,10 +218,13 @@ export function RoadmapView() {
                 for it. The skills below still lift the most jobs that list them.
               </p>
             )}
-          <ol className="space-y-3">
-            {shown.map((s, i) => (
-              <SkillRow key={s.skill} skill={s} rank={i + 1} t={threshold} best={best} />
-            ))}
+          {/* Changing the line reorders the rows: they slide to their new rank, and dropped skills fade out. */}
+          <ol className="relative space-y-3">
+            <AnimatePresence initial>
+              {shown.map((s, i) => (
+                <SkillRow key={s.skill} skill={s} rank={i + 1} t={threshold} best={best} />
+              ))}
+            </AnimatePresence>
           </ol>
           </>
         )}

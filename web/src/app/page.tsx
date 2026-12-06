@@ -13,6 +13,7 @@ import Image from "next/image";
 import Link from "next/link";
 
 import { StatsStrip } from "@/components/landing/stats-strip";
+import { Reveal } from "@/components/motion/primitives";
 import { primaryLink, secondaryLink, SiteFooter, SiteHeader } from "@/components/layout/site-chrome";
 
 export const metadata: Metadata = {
@@ -91,6 +92,10 @@ export default function HomePage() {
       <SiteHeader />
 
       <main id="main" className="flex-1">
+        {/* Scroll reveals start hidden; without JavaScript, show them. The hero is never animated (it is the first paint). */}
+        <noscript>
+          <style>{"[data-reveal]{opacity:1!important;transform:none!important}"}</style>
+        </noscript>
         {/* Hero */}
         <section className="mx-auto grid max-w-6xl items-center gap-10 px-4 pb-12 pt-12 sm:px-6 sm:pt-20 lg:grid-cols-[1fr_1.1fr]">
           <div>
@@ -154,7 +159,7 @@ export default function HomePage() {
           </h2>
           <ol className="mt-8 grid gap-4 md:grid-cols-3">
             {STEPS.map(({ icon: Icon, title, body }, i) => (
-              <li key={title} className="rounded-xl border border-border bg-card p-6 shadow-card">
+              <Reveal as="li" key={title} delay={i * 0.08} className="rounded-xl border border-border bg-card p-6 shadow-card">
                 <div className="flex items-center gap-3">
                   <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-accent text-accent-foreground">
                     <Icon className="h-5 w-5" aria-hidden="true" />
@@ -163,7 +168,7 @@ export default function HomePage() {
                 </div>
                 <h3 className="mt-4 font-semibold">{title}</h3>
                 <p className="mt-2 text-sm text-muted-foreground">{body}</p>
-              </li>
+              </Reveal>
             ))}
           </ol>
         </section>
@@ -175,8 +180,13 @@ export default function HomePage() {
               Less noise, more signal
             </h2>
             <ul className="mt-8 grid gap-4 sm:grid-cols-2">
-              {FEATURES.map(({ icon: Icon, title, body }) => (
-                <li key={title} className="flex gap-4 rounded-xl border border-border bg-card p-6">
+              {FEATURES.map(({ icon: Icon, title, body }, i) => (
+                <Reveal
+                  as="li"
+                  key={title}
+                  delay={(i % 2) * 0.08}
+                  className="flex gap-4 rounded-xl border border-border bg-card p-6 transition-shadow hover:shadow-card"
+                >
                   <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-accent text-accent-foreground">
                     <Icon className="h-5 w-5" aria-hidden="true" />
                   </span>
@@ -184,7 +194,7 @@ export default function HomePage() {
                     <h3 className="font-semibold">{title}</h3>
                     <p className="mt-1 text-sm text-muted-foreground">{body}</p>
                   </div>
-                </li>
+                </Reveal>
               ))}
             </ul>
           </div>
@@ -211,7 +221,7 @@ export default function HomePage() {
             ))}
           </div>
 
-          <div className="mt-12 rounded-xl border border-border bg-card p-8 text-center shadow-card">
+          <Reveal className="mt-12 rounded-xl border border-border bg-card p-8 text-center shadow-card">
             <h2 className="text-xl font-semibold">Ready to see your matches?</h2>
             <p className="mt-2 text-sm text-muted-foreground">It takes about a minute from sign-in to a ranked list.</p>
             <div className="mt-5 flex flex-wrap justify-center gap-3">
@@ -222,7 +232,7 @@ export default function HomePage() {
                 Try the demo
               </Link>
             </div>
-          </div>
+          </Reveal>
         </section>
       </main>
 

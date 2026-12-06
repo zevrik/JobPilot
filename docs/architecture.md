@@ -271,6 +271,7 @@ this flow changes the preferences without one of these two requests.
 | Learning | `web/src/server/learn/` | Signals from saves and dismissals, the check of the AI's picks, apply / undo |
 | API | `web/src/app/api/` | `health`, `me`, `preferences`, `profile`, `matches`, `ask`, `learn`, `roadmap`, `pipeline/status` |
 | Pages | `web/src/app/` | Landing, `/demo`, and the `/app/*` workspace |
+| Motion | `web/src/components/motion/` | In-page animation with `motion` (`m.*` components under `LazyMotion`; the layout features load as their own chunk after hydration). Shared pieces: fade-in, scroll reveal, list item enter/exit, count-up, growing bar, ring arc. `MotionConfig reducedMotion="user"` drops movement for the reduce-motion setting; count-ups and fills then show their final value at once. Page-to-page transitions stay on React `<ViewTransition>` (`layout/page-transition.tsx`) |
 | Monitoring | `web/src/instrumentation*.ts`, `web/src/sentry.*.ts` | Sentry for browser, server and edge |
 
 Tables: `sources`, `companies`, `jobs`, `job_flags`, `pipeline_runs`, `users`, `user_profiles`, `preferences`,

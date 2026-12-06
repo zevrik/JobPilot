@@ -1,11 +1,13 @@
 "use client";
 
 import { ArrowLeft, Bookmark, CheckCircle2, MessagesSquare, RotateCcw, Sparkles, TriangleAlert } from "lucide-react";
+import { m } from "motion/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { EmptyState, ErrorState, PageHeader } from "@/components/layout/page-parts";
+import { CountUp, ENTER, FadeIn, staggerDelay } from "@/components/motion/primitives";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -50,10 +52,16 @@ function Bubble({ who, children }: { who: "interviewer" | "you"; children: React
   const you = who === "you";
   return (
     <div className={cn("flex", you ? "justify-end" : "justify-start")}>
-      <div className={cn("max-w-[90%] rounded-2xl px-4 py-2.5 text-sm", you ? "bg-accent text-accent-foreground" : "bg-muted")}>
+      {/* A chat bubble slides in from its own side when it appears. */}
+      <m.div
+        initial={{ opacity: 0, x: you ? 12 : -12 }}
+        animate={{ opacity: 1, x: 0 }}
+        transition={ENTER}
+        className={cn("max-w-[90%] rounded-2xl px-4 py-2.5 text-sm", you ? "bg-accent text-accent-foreground" : "bg-muted")}
+      >
         <p className="mb-0.5 text-xs font-semibold text-muted-foreground">{you ? "You" : "Interviewer"}</p>
         <div className="whitespace-pre-wrap break-words">{children}</div>
-      </div>
+      </m.div>
     </div>
   );
 }
@@ -62,7 +70,13 @@ function Dots({ value }: { value: number }) {
   return (
     <span className="flex gap-0.5" aria-hidden="true">
       {[1, 2, 3, 4, 5].map((i) => (
-        <span key={i} className={cn("h-2 w-2 rounded-full", i <= value ? "bg-primary" : "bg-muted")} />
+        <m.span
+          key={i}
+          initial={{ scale: 0.4, opacity: 0 }}
+          animate={{ scale: 1, opacity: 1 }}
+          transition={{ ...ENTER, delay: 0.15 + i * 0.05 }}
+          className={cn("h-2 w-2 rounded-full", i <= value ? "bg-primary" : "bg-muted")}
+        />
       ))}
     </span>
   );
@@ -70,10 +84,10 @@ function Dots({ value }: { value: number }) {
 
 function TurnScore({ turn }: { turn: InterviewTurn }) {
   return (
-    <div className="rounded-lg border border-border p-3">
+    <FadeIn delay={0.1} className="rounded-lg border border-border p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm font-semibold">
-          Score: {turn.total} / 15
+          Score: <CountUp value={turn.total} duration={0.6} className="tabular-nums" /> / 15
           <span className="sr-only">
             {" "}
             ({RUBRIC.map((r) => `${r.label} ${turn.scores[r.key]} of 5`).join(", ")})
@@ -109,7 +123,7 @@ function TurnScore({ turn }: { turn: InterviewTurn }) {
           {turn.removed} AI {turn.removed === 1 ? "comment was" : "comments were"} removed because {turn.removed === 1 ? "its quote is" : "their quotes are"} not in your answer.
         </p>
       )}
-    </div>
+    </FadeIn>
   );
 }
 
@@ -202,7 +216,7 @@ function QuestionCard({
     score.mutate({ questionId: question.id, turn, answer }, { onSuccess: () => setEditing(false) });
 
   return (
-    <li>
+    <m.li initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ ...ENTER, delay: staggerDelay(index, 0.06) }}>
       <Card className="space-y-3 p-4">
         <div className="flex flex-wrap items-center gap-2">
           <h3 className="text-sm font-semibold">Question {index + 1}</h3>
@@ -263,7 +277,7 @@ function QuestionCard({
           />
         )}
       </Card>
-    </li>
+    </m.li>
   );
 }
 

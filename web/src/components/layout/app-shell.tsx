@@ -16,6 +16,7 @@ import {
   UserCircle,
   X,
 } from "lucide-react";
+import { m } from "motion/react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
@@ -57,7 +58,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   const displayLabel =
     dbUser?.displayName || user?.displayName || dbUser?.email || user?.email || "Account";
 
-  const navContent = (
+  // Rendered twice (desktop sidebar, mobile menu): each copy gets its own pill id so they never share one.
+  const navContent = (where: "side" | "mobile") => (
     <nav aria-label="Workspace navigation" className="flex flex-col gap-1 p-3">
       {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
         const active = pathname === href || pathname.startsWith(`${href}/`);
@@ -68,14 +70,21 @@ export function AppShell({ children }: { children: ReactNode }) {
             aria-current={active ? "page" : undefined}
             onClick={() => setMobileOpen(false)}
             className={cn(
-              "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-              active
-                ? "bg-accent text-accent-foreground"
-                : "text-muted-foreground hover:bg-muted hover:text-foreground",
+              "relative flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              active ? "text-accent-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground",
             )}
           >
-            <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{label}</span>
+            {/* The active highlight glides from the old page's link to the new one. */}
+            {active && (
+              <m.span
+                layoutId={`nav-pill-${where}`}
+                className="absolute inset-0 rounded-lg bg-accent"
+                transition={{ type: "spring", stiffness: 500, damping: 40 }}
+                aria-hidden="true"
+              />
+            )}
+            <Icon className="relative h-4 w-4 shrink-0" aria-hidden="true" />
+            <span className="relative">{label}</span>
           </Link>
         );
       })}
@@ -91,7 +100,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <div className="flex h-14 items-center border-b border-border px-4">
           <Logo />
         </div>
-        {navContent}
+        {navContent("side")}
       </aside>
 
       {/* Mobile navigation overlay */}
@@ -114,7 +123,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <X className="h-4 w-4" />
               </Button>
             </div>
-            {navContent}
+            {navContent("mobile")}
           </aside>
         </div>
       )}

@@ -1,7 +1,9 @@
 "use client";
 
+import { m, useReducedMotion } from "motion/react";
 import { useId, useState } from "react";
 
+import { EASE_OUT } from "@/components/motion/primitives";
 import { niceMax } from "@/components/pipeline/run-stats";
 import { cn } from "@/lib/utils";
 
@@ -27,6 +29,7 @@ export function RunsChart({
 }) {
   const id = useId();
   const [active, setActive] = useState<string | null>(null);
+  const reduce = useReducedMotion();
   const [asTable, setAsTable] = useState(false);
   const max = niceMax(Math.max(0, ...points.map((p) => p.value)));
   const ticks = [max, max / 2, 0];
@@ -88,7 +91,7 @@ export function RunsChart({
                 />
               ))}
               <ul className="absolute inset-0 flex items-end justify-around gap-0.5" aria-label={`${title} by run`}>
-                {points.map((p) => {
+                {points.map((p, i) => {
                   const h = max > 0 ? (p.value / max) * 100 : 0;
                   const isActive = active === p.key;
                   return (
@@ -102,12 +105,15 @@ export function RunsChart({
                         onFocus={() => setActive(p.key)}
                         onBlur={() => setActive(null)}
                       >
-                        <span
+                        {/* Bars rise from the baseline on load and morph to the new heights when the metric changes. */}
+                        <m.span
+                          initial={reduce ? false : { height: "0%" }}
+                          animate={{ height: `${Math.max(h, p.value > 0 ? 1.5 : 0)}%` }}
+                          transition={reduce ? { duration: 0 } : { duration: 0.5, ease: EASE_OUT, delay: Math.min(i, 20) * 0.015 }}
                           className={cn(
                             "block w-full max-w-6 rounded-t bg-chart transition-opacity group-focus-visible:ring-2 group-focus-visible:ring-ring group-focus-visible:ring-offset-2 group-focus-visible:ring-offset-card",
                             active && !isActive && "opacity-60",
                           )}
-                          style={{ height: `${Math.max(h, p.value > 0 ? 1.5 : 0)}%` }}
                         />
                       </button>
                       {isActive && (

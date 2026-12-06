@@ -3,6 +3,7 @@
 import { BriefcaseBusiness, RefreshCw, SearchX, SlidersHorizontal } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { AnimatePresence, m } from "motion/react";
 import { Suspense, useCallback, useMemo, useState } from "react";
 
 import { CardListSkeleton, EmptyState, ErrorState, PageHeader } from "@/components/layout/page-parts";
@@ -10,6 +11,7 @@ import { LearnBanner } from "@/components/learn/learn-banner";
 import { JobDrawer } from "@/components/matches/job-drawer";
 import { MatchFiltersBar } from "@/components/matches/match-filters-bar";
 import { MatchCard } from "@/components/matches/match-card";
+import { listItemMotion } from "@/components/motion/primitives";
 import { ResumeRankingPanel } from "@/components/resume/resume-ranking-panel";
 import { Button } from "@/components/ui/button";
 import { Pagination } from "@/components/ui/pagination";
@@ -128,24 +130,27 @@ function MatchesViewInner() {
           Showing {start + 1}–{start + items.length} of {visible.length.toLocaleString()}{" "}
           {filtering ? "matches for these filters" : "matches"}
         </p>
-        <ol className="space-y-3" aria-label="Ranked matches" start={start + 1}>
-          {items.map((m, i) => (
-            <li key={m.id}>
-              <MatchCard
-                match={m}
-                rank={start + i + 1}
-                targets={targets}
-                actions={{
-                  onOpen: (x) => setOpenId(x.id),
-                  onSave,
-                  onDismiss,
-                  onExplain,
-                  explainingId: explain.isPending ? explain.variables : null,
-                  busyId: update.isPending ? update.variables?.id : null,
-                }}
-              />
-            </li>
-          ))}
+        {/* Keyed by the URL: a new page or filter shows a fresh staggered list; a dismissed card fades out and the rest slide up. */}
+        <ol key={paramsKey} className="relative space-y-3" aria-label="Ranked matches" start={start + 1}>
+          <AnimatePresence mode="popLayout" initial>
+            {items.map((match, i) => (
+              <m.li key={match.id} {...listItemMotion(i)}>
+                <MatchCard
+                  match={match}
+                  rank={start + i + 1}
+                  targets={targets}
+                  actions={{
+                    onOpen: (x) => setOpenId(x.id),
+                    onSave,
+                    onDismiss,
+                    onExplain,
+                    explainingId: explain.isPending ? explain.variables : null,
+                    busyId: update.isPending ? update.variables?.id : null,
+                  }}
+                />
+              </m.li>
+            ))}
+          </AnimatePresence>
         </ol>
         <Pagination className="mt-6" page={page} totalPages={totalPages} hrefFor={hrefFor} label="Matches pages" />
       </>

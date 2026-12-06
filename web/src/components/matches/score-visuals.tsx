@@ -1,5 +1,6 @@
 import { AlertTriangle, CheckCircle2, Clock } from "lucide-react";
 
+import { CountUp, GrowBar, RingArc } from "@/components/motion/primitives";
 import { Tooltip } from "@/components/ui/tooltip";
 import type { JobFlag, ScoreBreakdown } from "@/lib/api-types";
 import { QUALITY_LABEL, SCORE_PARTS, qualityLevel } from "@/lib/format";
@@ -23,19 +24,19 @@ export function ScoreRing({ score, size = 56, label = "Fit score" }: { score: nu
     >
       <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="-rotate-90" aria-hidden="true">
         <circle cx={size / 2} cy={size / 2} r={r} fill="none" strokeWidth={stroke} className="stroke-chart-track" />
-        <circle
+        <RingArc
           cx={size / 2}
           cy={size / 2}
           r={r}
-          fill="none"
           strokeWidth={stroke}
-          strokeLinecap="round"
-          strokeDasharray={`${(value / 100) * c} ${c}`}
+          length={(value / 100) * c}
+          circumference={c}
           className="stroke-chart"
         />
       </svg>
-      <span className="absolute inset-0 flex items-center justify-center text-sm font-semibold">
-        {Math.round(value)}
+      {/* The ring's role="img" label already gives the value; the digits are decoration. */}
+      <span className="absolute inset-0 flex items-center justify-center text-sm font-semibold tabular-nums" aria-hidden="true">
+        <CountUp value={Math.round(value)} duration={0.7} />
       </span>
     </div>
   );
@@ -113,7 +114,7 @@ export function ScoreBars({ parts }: { parts: { key: string; label: string; valu
                 <span className="text-muted-foreground"> / {part.max}</span>
               </span>
               <div className="mt-1.5 h-2 rounded-full bg-chart-track" aria-hidden="true">
-                <div className="h-2 rounded-l-sm rounded-r-[4px] bg-chart" style={{ width: `${pct}%` }} />
+                <GrowBar pct={pct} className="h-2 rounded-l-sm rounded-r-[4px] bg-chart" />
               </div>
             </dd>
           </div>

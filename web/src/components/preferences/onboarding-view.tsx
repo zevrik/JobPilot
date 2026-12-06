@@ -1,9 +1,11 @@
 "use client";
 
 import { ArrowRight, CheckCircle2, Circle } from "lucide-react";
+import { m } from "motion/react";
 import { useRouter } from "next/navigation";
 
 import { PageHeader } from "@/components/layout/page-parts";
+import { FadeIn } from "@/components/motion/primitives";
 import { PreferencesEditor } from "@/components/preferences/preferences-editor";
 import { ResumeSkills } from "@/components/preferences/resume-skills";
 import { ResumeRankingPanel } from "@/components/resume/resume-ranking-panel";
@@ -15,7 +17,16 @@ function Step({ done, children }: { done: boolean; children: React.ReactNode }) 
   const Icon = done ? CheckCircle2 : Circle;
   return (
     <li className="flex items-center gap-2 text-sm">
-      <Icon className={done ? "h-4 w-4 text-success" : "h-4 w-4 text-muted-foreground"} aria-hidden="true" />
+      {/* Keyed by state: when a step is done, its tick pops in. */}
+      <m.span
+        key={done ? "done" : "todo"}
+        initial={{ scale: 0.5, opacity: 0 }}
+        animate={{ scale: 1, opacity: 1 }}
+        transition={{ type: "spring", stiffness: 500, damping: 28 }}
+        className="inline-flex"
+      >
+        <Icon className={done ? "h-4 w-4 text-success" : "h-4 w-4 text-muted-foreground"} aria-hidden="true" />
+      </m.span>
       <span className={done ? "text-foreground" : "text-muted-foreground"}>{children}</span>
       <span className="sr-only">{done ? "(done)" : "(to do)"}</span>
     </li>
@@ -54,25 +65,29 @@ export function OnboardingView() {
         <Step done={false}>3. Rank jobs</Step>
       </ol>
 
-      <section aria-labelledby="step-prefs" className="space-y-3">
-        <h2 id="step-prefs" className="sr-only">
-          Step 1: preferences
-        </h2>
-        <PreferencesEditor />
-      </section>
+      <FadeIn>
+        <section aria-labelledby="step-prefs" className="space-y-3">
+          <h2 id="step-prefs" className="sr-only">
+            Step 1: preferences
+          </h2>
+          <PreferencesEditor />
+        </section>
+      </FadeIn>
 
-      <section aria-labelledby="step-resume" className="space-y-3">
-        <h2 id="step-resume" className="sr-only">
-          Step 2: resume skills
-        </h2>
-        <ResumeRankingPanel variant="onboarding" canRank={hasPrefs} onRank={() => {}} />
-        <details className="rounded-xl border border-border bg-card">
-          <summary className="cursor-pointer px-4 py-3 text-sm font-medium">No PDF? Paste your resume text or type skills instead</summary>
-          <div className="border-t border-border">
-            <ResumeSkills />
-          </div>
-        </details>
-      </section>
+      <FadeIn delay={0.08}>
+        <section aria-labelledby="step-resume" className="space-y-3">
+          <h2 id="step-resume" className="sr-only">
+            Step 2: resume skills
+          </h2>
+          <ResumeRankingPanel variant="onboarding" canRank={hasPrefs} onRank={() => {}} />
+          <details className="rounded-xl border border-border bg-card">
+            <summary className="cursor-pointer px-4 py-3 text-sm font-medium">No PDF? Paste your resume text or type skills instead</summary>
+            <div className="border-t border-border">
+              <ResumeSkills />
+            </div>
+          </details>
+        </section>
+      </FadeIn>
 
       <div className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-card p-4">
         <p className="mr-auto text-sm text-muted-foreground">

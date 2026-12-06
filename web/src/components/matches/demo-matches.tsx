@@ -1,9 +1,11 @@
 "use client";
 
+import { m } from "motion/react";
 import { useMemo, useState } from "react";
 
 import { JobDrawer } from "@/components/matches/job-drawer";
 import { MatchCard } from "@/components/matches/match-card";
+import { ENTER, staggerDelay } from "@/components/motion/primitives";
 import type { MatchItem, ParsedPreferences } from "@/lib/api-types";
 import { targetSkillSet } from "@/lib/format";
 
@@ -23,15 +25,20 @@ export function DemoMatches({
   return (
     <>
       <ol className="space-y-3" aria-label="Demo matches, ranked by fit">
-        {matches.map((m, i) => (
-          <li key={m.id}>
-            <MatchCard match={m} rank={i + 1} targets={targets} actions={{ onOpen: (x) => setOpenId(x.id) }} readOnly />
-          </li>
+        {matches.map((match, i) => (
+          <m.li
+            key={match.id}
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ ...ENTER, delay: staggerDelay(i) }}
+          >
+            <MatchCard match={match} rank={i + 1} targets={targets} actions={{ onOpen: (x) => setOpenId(x.id) }} readOnly />
+          </m.li>
         ))}
       </ol>
       <JobDrawer
         open={openId !== null}
-        match={matches.find((m) => m.id === openId) ?? null}
+        match={matches.find((x) => x.id === openId) ?? null}
         onClose={() => setOpenId(null)}
         readOnly
       />

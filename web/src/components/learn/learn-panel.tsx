@@ -1,10 +1,12 @@
 "use client";
 
 import { Check, History, Lightbulb, Loader2, RotateCcw, ThumbsDown } from "lucide-react";
+import { AnimatePresence, m } from "motion/react";
 import Link from "next/link";
 import { useState } from "react";
 
 import { JobDrawer } from "@/components/matches/job-drawer";
+import { listItemMotion } from "@/components/motion/primitives";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -74,7 +76,7 @@ function SuggestionCard({
 }) {
   const exclusion = isExclusionKind(s.change.kind);
   return (
-    <li className="rounded-lg border border-border p-4">
+    <m.li {...listItemMotion()} className="rounded-lg border border-border p-4">
       <p className="text-sm font-semibold">{changeLabel(s.change)}</p>
       <p className="mt-1 text-sm">{s.insight}</p>
       <ul className="mt-2 space-y-0.5 text-xs text-muted-foreground">
@@ -111,7 +113,7 @@ function SuggestionCard({
           Not for me
         </Button>
       </div>
-    </li>
+    </m.li>
   );
 }
 
@@ -248,16 +250,19 @@ export function LearnPanel() {
                     : "No new suggestions. You have decided on everything JobPilot found so far."}
                 </p>
               ) : (
+                // A decided suggestion fades out and the rest slide up.
                 <ul className="space-y-3" aria-label="Suggested changes">
-                  {suggestions.map((s) => (
-                    <SuggestionCard
-                      key={`${s.change.kind}:${s.change.value}`}
-                      s={s}
-                      busy={busyFor(s)}
-                      onDecide={(d) => onDecide(s, d)}
-                      onOpenJob={setOpenId}
-                    />
-                  ))}
+                  <AnimatePresence initial={false}>
+                    {suggestions.map((s) => (
+                      <SuggestionCard
+                        key={`${s.change.kind}:${s.change.value}`}
+                        s={s}
+                        busy={busyFor(s)}
+                        onDecide={(d) => onDecide(s, d)}
+                        onOpenJob={setOpenId}
+                      />
+                    ))}
+                  </AnimatePresence>
                 </ul>
               )}
               <p className="mt-3 text-xs text-muted-foreground">

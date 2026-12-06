@@ -1,6 +1,7 @@
 "use client";
 
 import { CheckCircle2, CircleAlert, Info, X } from "lucide-react";
+import { AnimatePresence, m } from "motion/react";
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
@@ -50,38 +51,46 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         aria-atomic="false"
         className="pointer-events-none fixed bottom-4 right-4 z-[60] flex w-[min(24rem,calc(100vw-2rem))] flex-col gap-2"
       >
-        {items.map((t) => {
-          const Icon = ICONS[t.kind];
-          return (
-            <div
-              key={t.id}
-              role={t.kind === "error" ? "alert" : "status"}
-              className="pointer-events-auto flex items-start gap-3 rounded-xl border border-border bg-card p-4 shadow-lg"
-            >
-              <Icon
-                aria-hidden="true"
-                className={cn(
-                  "mt-0.5 h-5 w-5 shrink-0",
-                  t.kind === "success" && "text-success",
-                  t.kind === "error" && "text-danger",
-                  t.kind === "info" && "text-primary",
-                )}
-              />
-              <div className="min-w-0 flex-1">
-                <p className="text-sm font-medium">{t.title}</p>
-                {t.description && <p className="mt-0.5 text-sm text-muted-foreground">{t.description}</p>}
-              </div>
-              <button
-                type="button"
-                aria-label="Dismiss notification"
-                onClick={() => dismiss(t.id)}
-                className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        {/* Toasts slide in from the right, slide out when dismissed, and the stack closes the gap. */}
+        <AnimatePresence initial={false}>
+          {items.map((t) => {
+            const Icon = ICONS[t.kind];
+            return (
+              <m.div
+                key={t.id}
+                layout
+                initial={{ opacity: 0, x: 24 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: 24, transition: { duration: 0.15 } }}
+                transition={{ duration: 0.22, ease: [0.2, 0.8, 0.2, 1] }}
+                role={t.kind === "error" ? "alert" : "status"}
+                className="pointer-events-auto flex items-start gap-3 rounded-xl border border-border bg-card p-4 shadow-lg"
               >
-                <X className="h-4 w-4" aria-hidden="true" />
-              </button>
-            </div>
-          );
-        })}
+                <Icon
+                  aria-hidden="true"
+                  className={cn(
+                    "mt-0.5 h-5 w-5 shrink-0",
+                    t.kind === "success" && "text-success",
+                    t.kind === "error" && "text-danger",
+                    t.kind === "info" && "text-primary",
+                  )}
+                />
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-medium">{t.title}</p>
+                  {t.description && <p className="mt-0.5 text-sm text-muted-foreground">{t.description}</p>}
+                </div>
+                <button
+                  type="button"
+                  aria-label="Dismiss notification"
+                  onClick={() => dismiss(t.id)}
+                  className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <X className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </m.div>
+            );
+          })}
+        </AnimatePresence>
       </div>
     </ToastContext.Provider>
   );

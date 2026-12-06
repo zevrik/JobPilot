@@ -1,5 +1,6 @@
 "use client";
 
+import { CountUp } from "@/components/motion/primitives";
 import { Skeleton } from "@/components/ui/skeleton";
 import { usePipelineStatus } from "@/lib/api-client";
 import { timeAgo } from "@/lib/format";
@@ -16,9 +17,9 @@ export function StatsStrip() {
   const lastRun = d?.latestRun ? timeAgo(d.latestRun.finishedAt ?? d.latestRun.startedAt) : null;
   const items = d
     ? [
-        { label: "Open jobs tracked", value: d.counts.activeJobs.toLocaleString() },
-        { label: "Companies", value: d.counts.distinctCompanies.toLocaleString() },
-        { label: "Job board sources", value: d.counts.distinctSources.toLocaleString() },
+        { label: "Open jobs tracked", value: <CountUp value={d.counts.activeJobs} duration={1} /> },
+        { label: "Companies", value: <CountUp value={d.counts.distinctCompanies} duration={1} /> },
+        { label: "Job board sources", value: <CountUp value={d.counts.distinctSources} duration={1} /> },
         { label: "Last pipeline run", value: lastRun ?? "Not yet" },
       ]
     : null;

@@ -13,10 +13,12 @@ import {
   Wifi,
   X,
 } from "lucide-react";
+import { m } from "motion/react";
 import Link from "next/link";
 import { useRef, useState } from "react";
 
 import { PageHeader } from "@/components/layout/page-parts";
+import { ENTER, GrowBar, staggerDelay } from "@/components/motion/primitives";
 import { ScoreBars, ScoreRing } from "@/components/matches/score-visuals";
 import { ResumeUpload } from "@/components/resume/resume-upload";
 import { Badge } from "@/components/ui/badge";
@@ -388,7 +390,7 @@ function ResumeResults({ data }: { data: ResumeScoreData }) {
               The most listed skills in these postings, and whether your resume shows them.
             </p>
             <ul className="mt-4 space-y-3">
-              {data.demand.map((d) => (
+              {data.demand.map((d, i) => (
                 <li key={d.skill}>
                   <div className="flex items-baseline justify-between gap-2 text-sm">
                     <span className="font-medium">{d.skill}</span>
@@ -398,7 +400,7 @@ function ResumeResults({ data }: { data: ResumeScoreData }) {
                   </div>
                   <div className="mt-1 flex items-center gap-2">
                     <div className="h-2 flex-1 rounded-full bg-chart-track" aria-hidden="true">
-                      <div className="h-2 rounded-l-sm rounded-r-[4px] bg-chart" style={{ width: `${pct(d.share)}%` }} />
+                      <GrowBar pct={pct(d.share)} delay={staggerDelay(i, 0.05)} className="h-2 rounded-l-sm rounded-r-[4px] bg-chart" />
                     </div>
                     <span className="w-28 shrink-0 text-right text-xs tabular-nums text-muted-foreground">
                       in {pct(d.share)}% of postings
@@ -446,7 +448,13 @@ function ResumeResults({ data }: { data: ResumeScoreData }) {
         {data.notice && <p className="mt-2 text-sm text-muted-foreground">{data.notice}</p>}
         <ol className="mt-4 space-y-3">
           {data.tips.map((t, i) => (
-            <li key={`${i}-${t.title}`} className="flex gap-3">
+            <m.li
+              key={`${i}-${t.title}`}
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ ...ENTER, delay: staggerDelay(i, 0.06) }}
+              className="flex gap-3"
+            >
               <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-semibold">
                 {i + 1}
               </span>
@@ -454,7 +462,7 @@ function ResumeResults({ data }: { data: ResumeScoreData }) {
                 <p className="text-sm font-medium">{t.title}</p>
                 <p className="mt-0.5 text-sm text-muted-foreground">{t.detail}</p>
               </div>
-            </li>
+            </m.li>
           ))}
         </ol>
       </Card>
@@ -479,8 +487,8 @@ function ResumeResults({ data }: { data: ResumeScoreData }) {
           </Card>
         ) : (
           <ol className="space-y-3" aria-label="Jobs to apply for">
-            {data.jobsToApply.map((j) => (
-              <li key={j.id}>
+            {data.jobsToApply.map((j, i) => (
+              <m.li key={j.id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ ...ENTER, delay: staggerDelay(i) }}>
                 <Card className="p-4">
                   <article className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                     <div className="min-w-0">
@@ -539,7 +547,7 @@ function ResumeResults({ data }: { data: ResumeScoreData }) {
                     </a>
                   </article>
                 </Card>
-              </li>
+              </m.li>
             ))}
           </ol>
         )}

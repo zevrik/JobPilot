@@ -1,12 +1,14 @@
 "use client";
 
 import { ChevronDown, Eye, FilterX } from "lucide-react";
+import { AnimatePresence, m } from "motion/react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 
 import { CardListSkeleton, EmptyState, ErrorState, PageHeader } from "@/components/layout/page-parts";
 import { JobDrawer } from "@/components/matches/job-drawer";
 import { QualityBadge } from "@/components/matches/score-visuals";
+import { FadeIn, listItemMotion, staggerDelay } from "@/components/motion/primitives";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -15,6 +17,8 @@ import { useMatchDetail, useMatches, useMatchSummary, useUpdateMatch } from "@/l
 import type { MatchItem } from "@/lib/api-types";
 
 const PREVIEW = 5;
+// Module-level alias: inside the list map, `m` names the match.
+const MotionLi = m.li;
 
 /** Reason category, e.g. "Excluded industry: gambling" → "Excluded industry". Mirrors the summary API. */
 function category(reason: string | null): string {
@@ -50,36 +54,39 @@ function ReasonGroup({
           {total.toLocaleString()} {total === 1 ? "job" : "jobs"}
         </span>
       </div>
+      {/* "Show anyway" fades the job out of its group; "Show all" fades the rest in. */}
       <ul className="divide-y divide-border">
-        {shown.map((m) => (
-          <li key={m.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3">
-            <div className="min-w-0 flex-1">
-              <button
-                type="button"
-                onClick={() => onOpen(m)}
-                className="text-left text-sm font-medium hover:underline focus-visible:rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                {m.job.title}
-              </button>
-              <p className="truncate text-xs text-muted-foreground">
-                {m.job.company}
-                {m.job.location ? ` · ${m.job.location}` : ""}
-              </p>
-              {m.filterReason && (
-                <Badge variant="warning" className="mt-1.5 max-w-full font-normal">
-                  <span className="sr-only">Filter reason: </span>
-                  <span className="truncate">{m.filterReason}</span>
-                </Badge>
-              )}
-            </div>
-            <span className="text-xs tabular-nums text-muted-foreground">Fit {m.score}</span>
-            <QualityBadge flags={m.job.flags} qualityScore={m.job.qualityScore} />
-            <Button size="sm" variant="outline" onClick={() => onShow(m)} disabled={busyId === m.id}>
-              <Eye className="h-4 w-4" aria-hidden="true" />
-              Show anyway
-            </Button>
-          </li>
-        ))}
+        <AnimatePresence initial={false}>
+          {shown.map((m) => (
+            <MotionLi key={m.id} {...listItemMotion()} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3">
+              <div className="min-w-0 flex-1">
+                <button
+                  type="button"
+                  onClick={() => onOpen(m)}
+                  className="text-left text-sm font-medium hover:underline focus-visible:rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  {m.job.title}
+                </button>
+                <p className="truncate text-xs text-muted-foreground">
+                  {m.job.company}
+                  {m.job.location ? ` · ${m.job.location}` : ""}
+                </p>
+                {m.filterReason && (
+                  <Badge variant="warning" className="mt-1.5 max-w-full font-normal">
+                    <span className="sr-only">Filter reason: </span>
+                    <span className="truncate">{m.filterReason}</span>
+                  </Badge>
+                )}
+              </div>
+              <span className="text-xs tabular-nums text-muted-foreground">Fit {m.score}</span>
+              <QualityBadge flags={m.job.flags} qualityScore={m.job.qualityScore} />
+              <Button size="sm" variant="outline" onClick={() => onShow(m)} disabled={busyId === m.id}>
+                <Eye className="h-4 w-4" aria-hidden="true" />
+                Show anyway
+              </Button>
+            </MotionLi>
+          ))}
+        </AnimatePresence>
       </ul>
       {items.length > PREVIEW && (
         <button
@@ -176,25 +183,26 @@ export function FilteredView() {
         />
       ) : (
         <div className="space-y-4">
-          {groups.map((g) => (
-            <ReasonGroup
-              key={g.reason}
-              reason={g.reason}
-              total={g.total}
-              items={g.items}
-              onOpen={(m) => setOpenId(m.id)}
-              onShow={onShow}
-              busyId={update.isPending ? (update.variables?.id ?? null) : null}
-            />
-          ))}
-        </div>
-      )}
-      <JobDrawer
-        open={openId !== null}
-        match={detail.data ?? (matches.data ?? []).find((m) => m.id === openId) ?? null}
-        loading={detail.isPending}
-        onClose={() => setOpenId(null)}
-      />
-    </div>
-  );
-}
+          {groups.map((g, i) => (
+            <FadeIn key={g.reason} delay={staggerDelay(i, 0.06)}>
+              <ReasonGroup
+                reason={g.reason}
+                total={g.total}
+                items={g.items}
+                onOpen={(m) => setOpenId(m.id)}
+                onShow={onShow}
+                busyId={update.isPending ? (update.variables?.id ?? null) : null}
+              />
+              </FadeIn>
+            ))}
+          </div>
+        )}
+        <JobDrawer
+          open={openId !== null}
+          match={detail.data ?? (matches.data ?? []).find((m) => m.id === openId) ?? null}
+          loading={detail.isPending}
+          onClose={() => setOpenId(null)}
+        />
+      </div>
+    );
+  }

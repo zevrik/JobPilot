@@ -16,11 +16,13 @@ import {
   Wand2,
   type LucideIcon,
 } from "lucide-react";
+import { m } from "motion/react";
 import Link from "next/link";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { ErrorState, PageHeader } from "@/components/layout/page-parts";
 import { JobDrawer } from "@/components/matches/job-drawer";
+import { ENTER, staggerDelay } from "@/components/motion/primitives";
 import { useAuth } from "@/components/providers/auth-provider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -182,7 +184,8 @@ function StepItem({ step, onOpen }: { step: AgentStep; onOpen: (id: number) => v
   const Icon = meta.icon;
   const chips = step.search ? searchChips(step.search) : step.matchIds.map((id) => `#${id}`);
   return (
-    <li className="flex gap-3">
+    // Steps stream in one by one while the agent works; each fades in as it arrives.
+    <m.li initial={{ opacity: 0, x: -8 }} animate={{ opacity: 1, x: 0 }} transition={ENTER} className="flex gap-3">
       <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-accent text-accent-foreground">
         <Icon className="h-4 w-4" aria-hidden="true" />
       </span>
@@ -233,7 +236,7 @@ function StepItem({ step, onOpen }: { step: AgentStep; onOpen: (id: number) => v
           </pre>
         </details>
       </div>
-    </li>
+    </m.li>
   );
 }
 
@@ -253,7 +256,12 @@ function PickCard({
   const where = placeLabel(job);
   const tone = job.score >= 70 ? "success" : job.score >= 50 ? "accent" : "secondary";
   return (
-    <li className="rounded-lg border border-border p-3 sm:p-4">
+    <m.li
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ ...ENTER, delay: 0.1 + staggerDelay(rank - 1, 0.06) }}
+      className="rounded-lg border border-border p-3 sm:p-4"
+    >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="text-sm font-semibold">
@@ -286,7 +294,7 @@ function PickCard({
           Tailor my resume
         </Link>
       </div>
-    </li>
+    </m.li>
   );
 }
 
@@ -320,7 +328,13 @@ function GroundingNote({ grounding }: { grounding: AgentGrounding }) {
 function AnswerView({ run, jobs, onOpen }: { run: AgentRun; jobs: Map<number, AgentJob>; onOpen: (id: number) => void }) {
   const { answer, usage } = run;
   return (
-    <section aria-label="Answer" className="mt-5 border-t border-border pt-4">
+    <m.section
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={ENTER}
+      aria-label="Answer"
+      className="mt-5 border-t border-border pt-4"
+    >
       <h3 className="flex items-center gap-2 text-sm font-semibold">
         <Sparkles className="h-4 w-4 text-accent-foreground" aria-hidden="true" />
         Answer
@@ -344,7 +358,7 @@ function AnswerView({ run, jobs, onOpen }: { run: AgentRun; jobs: Map<number, Ag
         {usage.aiSteps} AI {usage.aiSteps === 1 ? "step" : "steps"}
         {usage.cacheHits > 0 ? ` (${usage.cacheHits} from cache)` : ""} · {formatMs(usage.ms)}
       </p>
-    </section>
+    </m.section>
   );
 }
 
@@ -357,9 +371,14 @@ function TurnView({ turn, onOpen, onRetry }: { turn: Turn; onOpen: (id: number) 
   return (
     <article aria-label={`Question: ${turn.question}`} className="space-y-3">
       <div className="flex justify-end">
-        <p className="max-w-[85%] whitespace-pre-wrap break-words rounded-2xl rounded-br-sm bg-primary px-4 py-2.5 text-sm text-primary-foreground">
+        <m.p
+          initial={{ opacity: 0, x: 12 }}
+          animate={{ opacity: 1, x: 0 }}
+          transition={ENTER}
+          className="max-w-[85%] whitespace-pre-wrap break-words rounded-2xl rounded-br-sm bg-primary px-4 py-2.5 text-sm text-primary-foreground"
+        >
           {turn.question}
-        </p>
+        </m.p>
       </div>
       <Card className="p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">

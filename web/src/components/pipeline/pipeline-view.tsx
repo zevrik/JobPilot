@@ -1,9 +1,10 @@
 "use client";
 
 import { Activity, CheckCircle2, CircleAlert, Clock } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 
 import { EmptyState, ErrorState, PageHeader } from "@/components/layout/page-parts";
+import { CountUp, GrowBar } from "@/components/motion/primitives";
 import { formatDuration, runStats } from "@/components/pipeline/run-stats";
 import { RunsChart, type ChartPoint } from "@/components/pipeline/runs-chart";
 import { Badge } from "@/components/ui/badge";
@@ -26,7 +27,7 @@ const dateFmt = new Intl.DateTimeFormat(undefined, { month: "short", day: "numer
 const timeFmt = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" });
 const dateTimeFmt = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 
-function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
+function Stat({ label, value, hint }: { label: string; value: ReactNode; hint?: string }) {
   return (
     <div className="min-w-0">
       <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
@@ -54,7 +55,7 @@ function Meter({ label, value, max, display }: { label: string; value: number; m
         aria-valuenow={value}
         aria-valuetext={display}
       >
-        <div className="h-full rounded-full bg-chart" style={{ width: `${pct}%` }} />
+        <GrowBar pct={pct} delay={0.15} className="h-full rounded-full bg-chart" />
       </div>
     </div>
   );
@@ -81,8 +82,8 @@ function LastRun({ data }: { data: PipelineStatus }) {
       </div>
       <dl className="mt-5 grid grid-cols-2 gap-5 sm:grid-cols-4">
         <Stat label="Duration" value={formatDuration(s.durationS)} />
-        <Stat label="Fetched" value={s.fetched.toLocaleString()} hint={`${s.unique.toLocaleString()} unique`} />
-        <Stat label="Duplicates" value={s.duplicates.toLocaleString()} hint="exact + near" />
+        <Stat label="Fetched" value={<CountUp value={s.fetched} />} hint={`${s.unique.toLocaleString()} unique`} />
+        <Stat label="Duplicates" value={<CountUp value={s.duplicates} />} hint="exact + near" />
         <Stat
           label="Flagged"
           value={s.flagged.toLocaleString()}
@@ -196,10 +197,10 @@ export function PipelineView() {
                 display={`${llm.liveCallsToday.toLocaleString()} of ${llm.dailyBudget.toLocaleString()}`}
               />
               <dl className="grid grid-cols-2 gap-4 border-t border-border pt-4">
-                <Stat label="LLM requests (all time)" value={llm.totalEvents.toLocaleString()} />
-                <Stat label="Active jobs" value={data.counts.activeJobs.toLocaleString()} />
-                <Stat label="Companies" value={data.counts.distinctCompanies.toLocaleString()} />
-                <Stat label="Sources" value={data.counts.distinctSources.toLocaleString()} />
+                <Stat label="LLM requests (all time)" value={<CountUp value={llm.totalEvents} />} />
+                <Stat label="Active jobs" value={<CountUp value={data.counts.activeJobs} />} />
+                <Stat label="Companies" value={<CountUp value={data.counts.distinctCompanies} />} />
+                <Stat label="Sources" value={<CountUp value={data.counts.distinctSources} />} />
               </dl>
               <p className="text-xs text-muted-foreground">
                 Repeated requests are served from cache, so they cost nothing and do not count toward the daily limit.

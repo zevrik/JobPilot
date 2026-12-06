@@ -2,7 +2,7 @@ import "server-only";
 
 import { z } from "zod";
 
-import { deleteFirebaseUser, type AuthenticatedUser } from "@/server/auth";
+import { deleteFirebaseUser, forgetCachedUser, type AuthenticatedUser } from "@/server/auth";
 import { query } from "@/server/db";
 
 const loose = z.looseObject({});
@@ -100,4 +100,5 @@ export async function exportUserData(user: AuthenticatedUser) {
 export async function deleteAccount(user: AuthenticatedUser): Promise<void> {
   await deleteFirebaseUser(user.firebaseUid);
   await query("DELETE FROM users WHERE id = $1::uuid RETURNING id;", [user.id], z.object({ id: z.string() }));
+  forgetCachedUser(user.firebaseUid);
 }

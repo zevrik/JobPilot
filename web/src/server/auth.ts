@@ -83,8 +83,22 @@ export async function deleteFirebaseUser(firebaseUid: string): Promise<void> {
 }
 
 /**
- * Verify the Bearer Firebase ID token on a request, upsert the user in PostgreSQL,
- * and return the server-authenticated user record.
+ * The users row for recently seen sign-ins, per server instance. Every API request needs the user id; without this
+ * each one began with an upsert (a database write and a round trip). Entries live for a minute and are refreshed
+ * early when the token carries a new email or name; account deletion removes its entry (forgetCachedUser).
+ */
+const USER_CACHE_TTL_MS = 60_000;
+const USER_CACHE_MAX = 1000;
+const userCache = new Map<string, { user: AuthenticatedUser; expires: number }>();
+
+/** Drop a cached users row (after deleting the account), so the next request upserts again. */
+export function forgetCachedUser(firebaseUid: string): void {
+  userCache.delete(firebaseUid);
+}
+
+/**
+ * Verify the Bearer Firebase ID token on a request, upsert the user in PostgreSQL (at most once a minute per
+ * instance, see userCache), and return the server-authenticated user record.
  */
 export async function requireUser(request: Request): Promise<AuthenticatedUser> {
   const header = request.headers.get("authorization");
@@ -111,6 +125,16 @@ export async function requireUser(request: Request): Promise<AuthenticatedUser> 
     throw new AuthError("Invalid or expired ID token");
   }
 
+  const cached = userCache.get(decodedUid);
+  if (
+    cached &&
+    cached.expires > Date.now() &&
+    (decodedEmail === null || decodedEmail === cached.user.email) &&
+    (decodedName === null || decodedName === cached.user.displayName)
+  ) {
+    return cached.user;
+  }
+
   const rows = await query(
     `
     INSERT INTO users (firebase_uid, email, display_name)
@@ -129,10 +153,13 @@ export async function requireUser(request: Request): Promise<AuthenticatedUser> 
     throw new Error("Failed to upsert authenticated user");
   }
 
-  return {
+  const authenticated: AuthenticatedUser = {
     id: user.id,
     firebaseUid: user.firebase_uid,
     email: user.email,
     displayName: user.display_name,
   };
+  if (userCache.size >= USER_CACHE_MAX) userCache.clear();
+  userCache.set(decodedUid, { user: authenticated, expires: Date.now() + USER_CACHE_TTL_MS });
+  return authenticated;
 }

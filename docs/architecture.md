@@ -73,7 +73,9 @@ flowchart LR
 ### A user's first session
 
 1. **Sign in:** the browser signs in with Firebase (Google popup). Every API call sends the Firebase ID token;
-   `requireUser` verifies it with `firebase-admin` and upserts the `users` row.
+   `requireUser` verifies it with `firebase-admin` and upserts the `users` row. Each server instance keeps the row
+   for a minute (renewed early when the token brings a new email or name, dropped when the account is deleted),
+   so most requests skip that write and its round trip.
 2. **Preferences:** `POST /api/preferences/parse` sends the free text to the Gemini wrapper (task
    `parsePreferences`). The JSON answer is validated against a Zod schema and saved as a new version in
    `preferences`. The user can edit every field as chips before saving.
@@ -283,7 +285,7 @@ Every service runs on a free plan, so the design keeps usage low and bounded:
 | Gemini API | Calls only for preferences, resume skills, the top 3 explanations Ask JobPilot steps (at most 5 per question), one call per analysis of your choices, one per skill-roadmap learning plan, one per set of interview questions and one per scored practice answer, plus one embedding per profile change; posting decoding runs once per job in the pipeline, 5 jobs per request and at most 150 requests a night on its own model (`GEMINI_DECODER_MODEL`); job embeddings run nightly in the pipeline within the free per-minute quota; every answer cached; hard daily caps (150 overall, 20 per user by default); deterministic fallback when capped; `/demo` never calls it |
 | Neon PostgreSQL | One small database; stale and duplicate jobs are kept as statuses rather than copies; pooled connections from serverless functions |
 | GitHub Actions | One pipeline run a day; the image is built only when `pipeline/` or `shared/` changes |
-| Vercel | Serverless functions only; no background jobs on Vercel |
+| Vercel | Serverless functions only; no background jobs on Vercel. Functions run in `sin1` (Singapore, `web/vercel.json`), the same region as the Neon database (`ap-southeast-1`), so each query is a local round trip instead of a trip from the US default region |
 | Sentry | Errors only, 10% trace sampling, no session replay, no personal data collected |
 | UptimeRobot | One HTTPS check of `/api/health` every 5 minutes |
 

@@ -19,7 +19,7 @@ vi.mock("firebase-admin/auth", () => ({ getAuth: () => ({ verifyIdToken: mockVer
 vi.mock("@/server/db", () => ({ query: mockQuery }));
 
 import { BadRequestError, handleApiError } from "@/server/api-response";
-import { AuthError, requireUser } from "@/server/auth";
+import { AuthError, forgetCachedUser, requireUser } from "@/server/auth";
 
 const USER_ROW = {
   id: "11111111-1111-4111-8111-111111111111",
@@ -74,6 +74,35 @@ describe("requireUser", () => {
     mockQuery.mockResolvedValue([{ ...USER_ROW, firebase_uid: "uid-2", email: null, display_name: null }]);
     await requireUser(req("Bearer t"));
     expect(mockQuery.mock.calls[0][1]).toEqual(["uid-2", null, null]);
+  });
+
+  it("reuses the users row for a minute, and upserts again for a new email, after forgetting, or after expiry", async () => {
+    vi.useFakeTimers();
+    try {
+      const row = { ...USER_ROW, firebase_uid: "uid-cache" };
+      mockVerify.mockResolvedValue({ uid: "uid-cache", email: "a@example.com", name: "Ada" });
+      mockQuery.mockImplementation(async (_sql: string, _params: unknown[], schema: z.ZodType) => [schema.parse(row)]);
+      const first = await requireUser(req("Bearer t"));
+      expect(await requireUser(req("Bearer t"))).toEqual(first);
+      // A token without the claims still matches the cached row.
+      mockVerify.mockResolvedValue({ uid: "uid-cache" });
+      await requireUser(req("Bearer t"));
+      expect(mockQuery).toHaveBeenCalledTimes(1);
+
+      mockVerify.mockResolvedValue({ uid: "uid-cache", email: "new@example.com", name: "Ada" });
+      await requireUser(req("Bearer t"));
+      expect(mockQuery).toHaveBeenCalledTimes(2);
+
+      forgetCachedUser("uid-cache");
+      await requireUser(req("Bearer t"));
+      expect(mockQuery).toHaveBeenCalledTimes(3);
+
+      vi.advanceTimersByTime(61_000);
+      await requireUser(req("Bearer t"));
+      expect(mockQuery).toHaveBeenCalledTimes(4);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("fails loudly if the upsert returns no row", async () => {

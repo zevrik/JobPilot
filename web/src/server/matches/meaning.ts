@@ -23,27 +23,32 @@ const SimilarityRowSchema = z.object({ job_id: z.coerce.number().int(), cos: z.c
  * How close each job is in meaning to the person's profile: one embedding of the profile (cached until the profile
  * changes, counted against the daily AI budget) compared with each job's stored embedding by cosine similarity in
  * pgvector. Shown next to the rule-based score; ranking does not use it. Never throws: when the profile cannot be
- * embedded the scores are simply missing.
+ * embedded the scores are simply missing. `jobIds` may still be loading: the profile embedding starts at once, so
+ * its cache lookup (or live request) overlaps the candidate query instead of following it.
  */
 export async function loadMeaningScores(
   userId: string,
   inputs: { preferences: ParsedPreferences; userSkills: string[]; rawText: string },
-  jobIds: number[],
+  jobIds: number[] | Promise<number[]>,
   deps: { embed?: typeof embedTexts; run?: QueryFn } = {},
 ): Promise<MeaningScores> {
   const text = buildProfileText(inputs.preferences, inputs.userSkills, inputs.rawText);
-  if (!text || jobIds.length === 0) return { scores: new Map(), status: "no_profile" };
+  if (!text || (Array.isArray(jobIds) && jobIds.length === 0)) return { scores: new Map(), status: "no_profile" };
   const embed = deps.embed ?? embedTexts;
   const run = deps.run ?? query;
   try {
-    const { vectors, model } = await embed({ task: "embedProfile", kind: "query", texts: [text], userId });
+    const [ids, { vectors, model }] = await Promise.all([
+      jobIds,
+      embed({ task: "embedProfile", kind: "query", texts: [text], userId }),
+    ]);
+    if (ids.length === 0) return { scores: new Map(), status: "no_profile" };
     const rows = await run(
       `
       SELECT job_id, 1 - (embedding <=> $1::vector) AS cos
       FROM job_embeddings
       WHERE model = $2 AND job_id = ANY($3::bigint[]);
       `,
-      [vectorLiteral(vectors[0]), model, jobIds],
+      [vectorLiteral(vectors[0]), model, ids],
       SimilarityRowSchema,
     );
     return { scores: new Map(rows.map((r) => [r.job_id, meaningScore(r.cos)])), status: "ok" };

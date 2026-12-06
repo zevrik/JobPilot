@@ -222,14 +222,17 @@ export function toRankableJob(row: CandidateJobRow): RankableJob {
 export async function refreshMatchesForUser(userId: string, options: RefreshOptions): Promise<RefreshResult> {
   const inputs = await loadRankingInputs(userId);
   const { preferences, userSkills } = inputs;
-  const candidates = await loadCandidateJobs(preferences, userSkills, options);
-  const now = new Date();
-  // Shown next to the rule-based score; it does not change the ranking.
-  const meaning = await loadMeaningScores(
+  const candidatesLoading = loadCandidateJobs(preferences, userSkills, options);
+  // Shown next to the rule-based score; it does not change the ranking. The profile embedding starts now, alongside
+  // the candidate query (it never throws: if the candidates fail, the error surfaces from the await below).
+  const meaningLoading = loadMeaningScores(
     userId,
     inputs,
-    candidates.map((c) => c.id),
+    candidatesLoading.then((rows) => rows.map((c) => c.id)),
   );
+  const candidates = await candidatesLoading;
+  const meaning = await meaningLoading;
+  const now = new Date();
 
   const jobIds: number[] = [];
   const scores: number[] = [];

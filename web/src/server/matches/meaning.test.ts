@@ -48,6 +48,22 @@ describe("loadMeaningScores", () => {
     expect(String(params[0]).startsWith("[1,0,0")).toBe(true);
   });
 
+  it("starts the profile embedding while the job ids are still loading", async () => {
+    const embed = vi.fn().mockResolvedValue({ vectors: [unit], model: "m", cacheHits: 1, liveRequests: 0 });
+    const run = vi.fn(async () => []) as unknown as QueryFn;
+    let resolveIds: (ids: number[]) => void = () => {};
+    const ids = new Promise<number[]>((r) => (resolveIds = r));
+    const pending = loadMeaningScores(USER, inputs, ids, { embed, run });
+    await Promise.resolve();
+    expect(embed).toHaveBeenCalledTimes(1);
+    expect(run).not.toHaveBeenCalled();
+    resolveIds([4]);
+    expect((await pending).status).toBe("ok");
+    expect((run as unknown as ReturnType<typeof vi.fn>).mock.calls[0][1][2]).toEqual([4]);
+    // Ids that turn out empty: nothing to score.
+    expect((await loadMeaningScores(USER, inputs, Promise.resolve([]), { embed, run })).status).toBe("no_profile");
+  });
+
   it("skips the request when there is no profile or no job", async () => {
     const embed = vi.fn();
     const empty = { preferences: ParsedPreferencesSchema.parse({}), userSkills: [], rawText: " " };

@@ -94,7 +94,7 @@ describe("refreshMatchesForUser", () => {
     expect(result.meaningScored).toBe(1);
     const [, inputs, ids] = mockMeaning.mock.calls[0];
     expect(inputs).toMatchObject({ userSkills: ["Python"], rawText: "FastAPI please" });
-    expect(ids).toEqual([1, 2]);
+    expect(await ids).toEqual([1, 2]);
     const update = mockTx.mock.calls.find(([sql]) => String(sql).includes("UPDATE matches"));
     const insert = mockTx.mock.calls.find(([sql]) => String(sql).includes("INSERT INTO matches"));
     for (const call of [update, insert]) {

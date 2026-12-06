@@ -7,6 +7,7 @@ import type {
 } from "@/server/llm/prompts/ask-agent";
 import { CHANGES_FOR_SIGNAL, type LearnPatternsInput, type LearnSignal } from "@/server/llm/prompts/learn-patterns";
 import type { ResumeTipsInput } from "@/server/llm/prompts/resume-tips";
+import type { RoadmapPlanInput } from "@/server/llm/prompts/roadmap-plan";
 import type { TailorBulletsInput } from "@/server/llm/prompts/tailor-resume";
 import type { VerifyTailoringInput } from "@/server/llm/prompts/verify-tailoring";
 import type {
@@ -18,6 +19,7 @@ import type {
   LlmTaskName,
   ParsePreferencesOutput,
   ResumeTipsOutput,
+  RoadmapPlanOutput,
   TailorBulletsOutput,
   VerifyTailoringOutput,
 } from "@/server/llm/schemas";
@@ -321,6 +323,22 @@ function mockInsight(signal: LearnSignal): string {
 }
 
 /** Scripted pattern picks: the first 4 signals in the order code ranked them, each with its first allowed change. */
+/** One fixed-shape plan per given skill (mock mode never calls Gemini). */
+function mockRoadmapPlan(input: Partial<RoadmapPlanInput>): RoadmapPlanOutput {
+  return {
+    plans: (input.skills ?? []).slice(0, 3).map((s) => ({
+      skill: s.skill,
+      why: `${s.skill} shows up in the kind of jobs you are aiming for, and it builds on what you already know.`,
+      steps: [
+        `Read the official getting-started guide for ${s.skill}.`,
+        `Follow a hands-on tutorial and rebuild it from memory.`,
+        `Add ${s.skill} to a small project you already have.`,
+      ],
+      project: `Build a small app that uses ${s.skill} the way these jobs describe, and write up what you learned.`,
+    })),
+  };
+}
+
 function mockLearnPatterns(input: Partial<LearnPatternsInput>): LearnPatternsOutput {
   const signals = Array.isArray(input.signals) ? input.signals : [];
   const suggestions: LearnPatternsOutput["suggestions"] = [];
@@ -364,6 +382,9 @@ export function buildMockResponse(task: LlmTaskName, input: unknown): unknown {
   }
   if (task === "learnPatterns") {
     return mockLearnPatterns((input ?? {}) as Partial<LearnPatternsInput>);
+  }
+  if (task === "roadmapPlan") {
+    return mockRoadmapPlan((input ?? {}) as Partial<RoadmapPlanInput>);
   }
   return mockExplainMatch((input ?? {}) as Parameters<typeof mockExplainMatch>[0]);
 }

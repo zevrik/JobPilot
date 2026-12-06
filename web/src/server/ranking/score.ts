@@ -250,7 +250,8 @@ export function evaluateHardFilters(
   return { filteredOut: false, filterReason: null };
 }
 
-function scoreSkillOverlap(
+/** The skill part (0-40): the weighted share of the user's skills (must-haves count double) the job lists. */
+export function scoreSkillOverlap(
   jobSkills: string[],
   preferences: ParsedPreferences,
   userSkills: string[],
@@ -351,6 +352,25 @@ function scoreQuality(qualityScore: number): number {
   return Number(((bounded / 100) * 15).toFixed(2));
 }
 
+/** The 0-100 total of a breakdown (rounded to 2 decimals), shared by rankJob and the skill roadmap's what-ifs. */
+export function totalScore(breakdown: ScoreBreakdown): number {
+  return Math.min(
+    100,
+    Math.max(
+      0,
+      Number(
+        (
+          breakdown.skill_overlap +
+          breakdown.role_match +
+          breakdown.work_mode_location +
+          breakdown.freshness +
+          breakdown.quality
+        ).toFixed(2),
+      ),
+    ),
+  );
+}
+
 /** Compute deterministic 0-100 match score, score breakdown, and hard-filter outcome. */
 export function rankJob(
   job: RankableJob,
@@ -368,24 +388,8 @@ export function rankJob(
     quality: scoreQuality(job.qualityScore),
   };
 
-  const total = Math.min(
-    100,
-    Math.max(
-      0,
-      Number(
-        (
-          breakdown.skill_overlap +
-          breakdown.role_match +
-          breakdown.work_mode_location +
-          breakdown.freshness +
-          breakdown.quality
-        ).toFixed(2),
-      ),
-    ),
-  );
-
   return {
-    score: total,
+    score: totalScore(breakdown),
     scoreBreakdown: breakdown,
     filteredOut: filter.filteredOut,
     filterReason: filter.filterReason,

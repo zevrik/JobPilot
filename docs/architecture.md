@@ -183,6 +183,20 @@ this flow changes the preferences without one of these two requests.
   (`DECODER`, checked against the file by a test). Unknown signal kinds and malformed rows are left out, and nothing
   here calls Gemini.
 
+### Skill roadmap (`web/src/server/roadmap/`, `components/roadmap/`, `/app/roadmap`)
+
+- `GET /api/roadmap` (`?stale=1&repost=1` from the Matches filter options) loads the same candidate jobs as a refresh
+  (`loadRankingInputs`, `loadCandidateJobs`), drops dismissed matches and hard-filtered jobs, and runs
+  `computeSkillImpact` (`impact.ts`, pure). For each skill the jobs list that the user does not hold (user skills,
+  must-haves, nice-to-haves), only the skill part is recomputed with `scoreSkillOverlap` and added back with
+  `totalScore`, the same functions `rankJob` uses (a test re-scores every job with `rankJob` and compares). It counts
+  jobs that cross 60, 70 and 80 upwards and downwards. No AI, nothing stored.
+- `POST /api/roadmap/plan` (`{threshold: 60|70|80}`) recomputes the counts, takes the top 3 skills that lift any job
+  (by net change, then jobs lifted) with up to 3 example titles each, and calls Gemini task `roadmapPlan` (prompt v1;
+  titles fenced as `<UNTRUSTED_TITLES>` with `<` escaped). `verify.ts` keeps one plan per chosen skill in code's
+  order and removes any field that states a count of jobs, roles or matches. Code's counts are attached to each plan.
+  A used-up budget or an AI failure returns a notice; the counts still show.
+
 ### AI report card (`web/src/server/eval/`, `web/src/server/report-card/`, `/report-card`)
 
 - **Test set** (`eval/cases.ts`): 20 preference requests with the expected filters (and fields that must stay
@@ -230,11 +244,12 @@ this flow changes the preferences without one of these two requests.
 | Ranking | `web/src/server/ranking/score.ts` | Hard filters and the 100-point score |
 | Matches | `web/src/server/matches/` | Refresh (rank, meaning scores, top-3 explanations) and listing |
 | Posting decoder | `pipeline/pipeline/decode.py`, `web/src/server/decoder/`, `shared/decoder.json` | Decoding, quote checks, salary estimates, display |
+| Skill roadmap | `web/src/server/roadmap/` | Jobs each missing skill would lift or lower, the learning plan's checks |
 | Embeddings | `pipeline/pipeline/embed.py`, `web/src/server/embeddings/`, `shared/embedding.json` | Job and profile text, vectors, the meaning score |
 | Gemini layer | `web/src/server/llm/` | Cache, budget, prompts, schemas, mock answers |
 | Ask agent | `web/src/server/agent/` | The agent loop, its three SQL tools and the check of the job ids an answer cites |
 | Learning | `web/src/server/learn/` | Signals from saves and dismissals, the check of the AI's picks, apply / undo |
-| API | `web/src/app/api/` | `health`, `me`, `preferences`, `profile`, `matches`, `ask`, `learn`, `pipeline/status` |
+| API | `web/src/app/api/` | `health`, `me`, `preferences`, `profile`, `matches`, `ask`, `learn`, `roadmap`, `pipeline/status` |
 | Pages | `web/src/app/` | Landing, `/demo`, and the `/app/*` workspace |
 | Monitoring | `web/src/instrumentation*.ts`, `web/src/sentry.*.ts` | Sentry for browser, server and edge |
 
@@ -247,7 +262,7 @@ Every service runs on a free plan, so the design keeps usage low and bounded:
 
 | Service | How JobPilot stays inside it |
 |---|---|
-| Gemini API | Calls only for preferences, resume skills, the top 3 explanations Ask JobPilot steps (at most 5 per question) and one call per analysis of your choices, plus one embedding per profile change; posting decoding runs once per job in the pipeline, 5 jobs per request and at most 150 requests a night on its own model (`GEMINI_DECODER_MODEL`); job embeddings run nightly in the pipeline within the free per-minute quota; every answer cached; hard daily caps (150 overall, 20 per user by default); deterministic fallback when capped; `/demo` never calls it |
+| Gemini API | Calls only for preferences, resume skills, the top 3 explanations Ask JobPilot steps (at most 5 per question) one call per analysis of your choices and one per skill-roadmap learning plan, plus one embedding per profile change; posting decoding runs once per job in the pipeline, 5 jobs per request and at most 150 requests a night on its own model (`GEMINI_DECODER_MODEL`); job embeddings run nightly in the pipeline within the free per-minute quota; every answer cached; hard daily caps (150 overall, 20 per user by default); deterministic fallback when capped; `/demo` never calls it |
 | Neon PostgreSQL | One small database; stale and duplicate jobs are kept as statuses rather than copies; pooled connections from serverless functions |
 | GitHub Actions | One pipeline run a day; the image is built only when `pipeline/` or `shared/` changes |
 | Vercel | Serverless functions only; no background jobs on Vercel |

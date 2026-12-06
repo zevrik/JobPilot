@@ -22,6 +22,9 @@ import type {
   ResumeScoreData,
   ResumesData,
   ResumeUploadResult,
+  RoadmapData,
+  RoadmapPlanData,
+  RoadmapThreshold,
   SavedResume,
   TailorResult,
 } from "@/lib/api-types";
@@ -576,5 +579,28 @@ export function useUndoLearnDecision() {
       apiFetch<LearnDecisionResult>(`/api/learn/decisions/${id}/undo`, { method: "POST" }),
     onSuccess: (data) => after(data, null),
     onError: onError("Could not undo"),
+  });
+}
+
+/** Skill roadmap counts (plain code, no AI) for the current ranking options. */
+export function useRoadmap() {
+  const options = readFilterOptions();
+  return useQuery({
+    queryKey: ["roadmap", options] as const,
+    queryFn: () =>
+      apiFetch<RoadmapData>(`/api/roadmap?stale=${options.includeStale ? 1 : 0}&repost=${options.hideRepost ? 1 : 0}`),
+  });
+}
+
+/** Ask the AI for a learning plan for the top skills at a line (1 AI request, cached). */
+export function useRoadmapPlan() {
+  const onError = useErrorToast();
+  return useMutation({
+    mutationFn: (threshold: RoadmapThreshold) =>
+      apiFetch<RoadmapPlanData>("/api/roadmap/plan", {
+        method: "POST",
+        body: JSON.stringify({ threshold, ...readFilterOptions() }),
+      }),
+    onError: onError("Could not make a learning plan"),
   });
 }

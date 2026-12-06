@@ -156,7 +156,8 @@ export type LlmTaskName =
   | "tailorBullets"
   | "verifyTailoring"
   | "agentStep"
-  | "learnPatterns";
+  | "learnPatterns"
+  | "roadmapPlan";
 
 /** Embedding requests (web/src/server/llm/embed.ts): logged and cached like the tasks above, never schema JSON. */
 export type EmbedTaskName = "embedProfile" | "embedJob";
@@ -187,3 +188,18 @@ export const LearnPatternsOutputSchema = z.object({
     .max(4),
 });
 export type LearnPatternsOutput = z.infer<typeof LearnPatternsOutputSchema>;
+
+/** A learning plan for the skills that would lift the most matches (the counts come from code, not from here). */
+export const RoadmapPlanOutputSchema = z.object({
+  plans: z
+    .array(
+      z.object({
+        skill: z.string().min(1).max(60),
+        why: z.string().min(1).max(320),
+        steps: z.array(z.string().min(1).max(200)).min(1).max(5),
+        project: z.string().min(1).max(260),
+      }),
+    )
+    .max(3),
+});
+export type RoadmapPlanOutput = z.infer<typeof RoadmapPlanOutputSchema>;

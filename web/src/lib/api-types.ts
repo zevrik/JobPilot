@@ -457,3 +457,43 @@ export interface LearnDecisionResult {
   preferences: PreferencesData | null;
   decision: LearnDecision | null;
 }
+
+/** Fit-score lines the skill roadmap counts against. */
+export type RoadmapThreshold = 60 | 70 | 80;
+
+export interface RoadmapSkill {
+  skill: string;
+  /** Counted jobs that list the skill. */
+  jobsAsking: number;
+  /** Per line: jobs that would rise to it (up) and jobs that would fall below it (down) with this skill added. */
+  impact: Record<RoadmapThreshold, { up: number; down: number }>;
+}
+
+export interface RoadmapData {
+  /** The candidate jobs counted: they pass your hard filters and are not dismissed. */
+  jobsConsidered: number;
+  aboveNow: Record<RoadmapThreshold, number>;
+  skills: RoadmapSkill[];
+  hasProfile: boolean;
+  /** Skills on the profile (user skills, must-haves and nice-to-haves, without repeats). */
+  userSkillCount: number;
+}
+
+export interface RoadmapPlanItem {
+  skill: string;
+  why: string | null;
+  steps: string[];
+  project: string | null;
+  up: number;
+  down: number;
+  jobsAsking: number;
+}
+
+export interface RoadmapPlanData {
+  threshold: RoadmapThreshold;
+  plans: RoadmapPlanItem[];
+  /** Plan fields removed because they stated a job count. */
+  removed: number;
+  simulated: boolean;
+  notice: string | null;
+}

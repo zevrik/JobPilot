@@ -28,6 +28,14 @@ import {
   type LearnPatternsInput,
 } from "@/server/llm/prompts/learn-patterns";
 import {
+  buildRoadmapPlanPrompt,
+  MAX_EXAMPLE_TITLES,
+  MAX_PLAN_SKILLS,
+  ROADMAP_PLAN_PROMPT_VERSION,
+  ROADMAP_PLAN_SYSTEM,
+  type RoadmapPlanInput,
+} from "@/server/llm/prompts/roadmap-plan";
+import {
   buildParsePreferencesPrompt,
   PARSE_PREFERENCES_PROMPT_VERSION,
   PARSE_PREFERENCES_SYSTEM,
@@ -62,6 +70,7 @@ import {
   LearnPatternsOutputSchema,
   ParsePreferencesOutputSchema,
   ResumeTipsOutputSchema,
+  RoadmapPlanOutputSchema,
   TailorBulletsOutputSchema,
   VerifyTailoringOutputSchema,
   type AgentStepOutput,
@@ -70,6 +79,7 @@ import {
   type ParsedPreferences,
   type ParsePreferencesOutput,
   type ResumeTipsOutput,
+  type RoadmapPlanOutput,
   type TailorBulletsOutput,
   type VerifyTailoringOutput,
 } from "@/server/llm/schemas";
@@ -381,5 +391,31 @@ export async function learnPatterns(
     userId,
     systemInstruction: LEARN_PATTERNS_SYSTEM,
     userPrompt: buildLearnPatternsPrompt(capped),
+  });
+}
+
+/** Task: a learning plan for the skills that would lift the most matches over a fit-score line (counts from code). */
+export async function roadmapPlan(
+  input: RoadmapPlanInput,
+  userId: string | null,
+): Promise<GenerateJsonResult<RoadmapPlanOutput>> {
+  const capped: RoadmapPlanInput = {
+    roles: input.roles.slice(0, 5).map((r) => r.slice(0, 80)),
+    userSkills: input.userSkills.slice(0, 40).map((s) => s.slice(0, 60)),
+    threshold: input.threshold,
+    skills: input.skills.slice(0, MAX_PLAN_SKILLS).map((s) => ({
+      ...s,
+      skill: s.skill.slice(0, 60),
+      exampleTitles: s.exampleTitles.slice(0, MAX_EXAMPLE_TITLES).map((x) => x.slice(0, 120)),
+    })),
+  };
+  return generateJson<RoadmapPlanOutput>({
+    task: "roadmapPlan",
+    promptVersion: ROADMAP_PLAN_PROMPT_VERSION,
+    input: capped,
+    schema: RoadmapPlanOutputSchema,
+    userId,
+    systemInstruction: ROADMAP_PLAN_SYSTEM,
+    userPrompt: buildRoadmapPlanPrompt(capped),
   });
 }

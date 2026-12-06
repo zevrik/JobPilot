@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import { query } from "@/server/db";
 import { ParsedPreferencesSchema, type ParsedPreferences } from "@/server/llm/schemas";
+import { DECODING_DETAIL_SQL, toJobDecoding } from "@/server/decoder/result";
 import { MATCH_LIST_SELECT, MatchListRowSchema, toMatchListItem } from "@/server/matches/list";
 
 /** Fixed identity of the seeded public demo user. No Firebase account has this uid. */
@@ -61,13 +62,13 @@ export async function loadDemoSnapshot(limit = 20) {
 
   const [rows, filtered] = await Promise.all([
     query(
-      `${MATCH_LIST_SELECT.replace("j.apply_url,", "j.apply_url, left(j.description_text, $3::int) AS description_text,")}
+      `${MATCH_LIST_SELECT.replace("j.apply_url,", `j.apply_url, left(j.description_text, $3::int) AS description_text, ${DECODING_DETAIL_SQL},`)}
       WHERE m.user_id = $1::uuid AND m.filtered_out = false
       GROUP BY m.id, j.id, c.name
       ORDER BY m.score DESC, m.id ASC
       LIMIT $2;`,
       [user.id, limit, DESCRIPTION_CHARS],
-      MatchListRowSchema.extend({ description_text: z.string() }),
+      MatchListRowSchema.extend({ description_text: z.string(), decoding: z.unknown() }),
     ),
     query(
       `
@@ -90,7 +91,14 @@ export async function loadDemoSnapshot(limit = 20) {
     matches: rows.map((r) => {
       const item = toMatchListItem(r);
       const text = r.description_text.trimEnd();
-      return { ...item, job: { ...item.job, descriptionText: text.length >= DESCRIPTION_CHARS ? `${text}…` : text } };
+      return {
+        ...item,
+        job: {
+          ...item.job,
+          descriptionText: text.length >= DESCRIPTION_CHARS ? `${text}…` : text,
+          decoding: toJobDecoding(r.decoding),
+        },
+      };
     }),
     filteredByReason: filtered,
   };

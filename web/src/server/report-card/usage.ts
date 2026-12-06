@@ -47,7 +47,17 @@ const TaskRow = z.object({
   p95: numOrNull,
 });
 
-const JobsRow = z.object({ active: num, embedded: num, without_listed_skills: num });
+const JobsRow = z.object({
+  active: num,
+  embedded: num,
+  without_listed_skills: num,
+  decoded: num,
+  listed_salary: num,
+  stated_salary: num,
+  estimated: num,
+  lines_kept: num,
+  lines_dropped: num,
+});
 
 const ModelRow = z.object({
   model: z.string(),
@@ -95,6 +105,18 @@ export interface AiUsage {
   pricing: { asOf: string; source: string };
   /** Jobs ranked today (active, listed in the last 7 days): how many have a meaning vector, and how many name none of the 42 listed skills. */
   jobs: { active: number; embedded: number; withoutListedSkills: number; model: string };
+  /**
+   * The posting decoder over the same jobs: how many are decoded, salaries in the board's fields vs stated in the text
+   * vs estimated, and AI lines kept or removed by the quote check.
+   */
+  decoder: {
+    decoded: number;
+    listedSalary: number;
+    statedSalary: number;
+    estimated: number;
+    linesKept: number;
+    linesDropped: number;
+  };
 }
 
 const WINDOW = `created_at > now() - make_interval(days => $1) AND model NOT LIKE 'mock%'`;
@@ -176,15 +198,35 @@ export async function loadAiUsage(
       SELECT
         count(*) AS active,
         count(je.job_id) AS embedded,
-        count(*) FILTER (WHERE cardinality(j.skills) = 0) AS without_listed_skills
+        count(*) FILTER (WHERE cardinality(j.skills) = 0) AS without_listed_skills,
+        count(jd.job_id) AS decoded,
+        count(*) FILTER (WHERE j.salary_min IS NOT NULL OR j.salary_max IS NOT NULL) AS listed_salary,
+        count(jd.salary_min) AS stated_salary,
+        count(jd.estimate_low) AS estimated,
+        COALESCE(sum(
+          jsonb_array_length(jd.result->'mustHave') + jsonb_array_length(jd.result->'niceToHave')
+          + jsonb_array_length(jd.result->'signals')
+        ), 0) AS lines_kept,
+        COALESCE(sum((jd.result->>'dropped')::int), 0) AS lines_dropped
       FROM jobs j
       LEFT JOIN job_embeddings je ON je.job_id = j.id AND je.model = $1
+      LEFT JOIN job_decodings jd ON jd.job_id = j.id
       WHERE j.status = 'active' AND j.last_seen_at >= now() - interval '7 days';
       `,
     [EMBEDDING.model],
     JobsRow,
   );
-  const jobs = jobRows[0] ?? { active: 0, embedded: 0, without_listed_skills: 0 };
+  const jobs = jobRows[0] ?? JobsRow.parse({
+    active: 0,
+    embedded: 0,
+    without_listed_skills: 0,
+    decoded: 0,
+    listed_salary: 0,
+    stated_salary: 0,
+    estimated: 0,
+    lines_kept: 0,
+    lines_dropped: 0,
+  });
 
   const t =
     totalsRows[0] ??
@@ -255,6 +297,14 @@ export async function loadAiUsage(
     unpricedModels,
     pricing: { asOf: PRICING.asOf, source: PRICING.source },
     jobs: { active: jobs.active, embedded: jobs.embedded, withoutListedSkills: jobs.without_listed_skills, model: EMBEDDING.model },
+    decoder: {
+      decoded: jobs.decoded,
+      listedSalary: jobs.listed_salary,
+      statedSalary: jobs.stated_salary,
+      estimated: jobs.estimated,
+      linesKept: jobs.lines_kept,
+      linesDropped: jobs.lines_dropped,
+    },
   };
 }
 

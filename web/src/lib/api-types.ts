@@ -138,6 +138,60 @@ export interface MatchJob {
   qualityScore: number;
   flags: JobFlag[];
   descriptionText?: string;
+  /** What the posting decoder found (list view), or null when the job has not been decoded yet. */
+  decoded?: DecodedSummary | null;
+  /** The full decoding with quotes (job detail only). */
+  decoding?: JobDecoding | null;
+}
+
+export type SignalTone = "caution" | "plus" | "info";
+
+export interface DecodedSignal {
+  kind: string;
+  label: string;
+  /** caution: often a drawback (on-call, no sponsorship); plus: often a benefit; info: neither. */
+  tone: SignalTone;
+}
+
+export interface SalaryRange {
+  min: number;
+  max: number | null;
+  currency: string;
+  period: "year" | "month" | "hour";
+}
+
+export interface SalaryEstimate {
+  low: number;
+  high: number;
+  currency: string;
+  /** How many similar postings that state a salary it comes from. */
+  n: number;
+}
+
+export interface DecodedSummary {
+  signals: DecodedSignal[];
+  /** The salary the posting states in its text, checked against the quote. */
+  statedSalary: SalaryRange | null;
+  /** For postings with no salary: the median yearly range of similar postings that state one. */
+  estimate: SalaryEstimate | null;
+}
+
+export interface DecodedLine {
+  item: string;
+  /** The words in the posting it comes from. */
+  quote: string;
+}
+
+export interface JobDecoding {
+  mustHave: DecodedLine[];
+  niceToHave: DecodedLine[];
+  signals: (DecodedSignal & { quote: string })[];
+  statedSalary: (SalaryRange & { quote: string }) | null;
+  estimate: (SalaryEstimate & { basis: string }) | null;
+  /** AI lines removed because their quote or numbers were not in the posting. */
+  dropped: number;
+  model: string;
+  decodedAt: string;
 }
 
 export interface MatchItem {

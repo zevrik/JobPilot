@@ -17,7 +17,21 @@ function fakeQuery(rows: Rows, seen: string[] = []): QueryFn {
     seen.push(sql);
     if (sql.includes("job_embeddings")) {
       expect(params).toEqual(["gemini-embedding-001"]);
-      return (rows.jobs ?? [{ active: "10", embedded: "4", without_listed_skills: "5" }]).map((r) => schema.parse(r));
+      return (
+        rows.jobs ?? [
+          {
+            active: "10",
+            embedded: "4",
+            without_listed_skills: "5",
+            decoded: "6",
+            listed_salary: "1",
+            stated_salary: "3",
+            estimated: "2",
+            lines_kept: "40",
+            lines_dropped: "2",
+          },
+        ]
+      ).map((r) => schema.parse(r));
     }
     expect(params).toEqual([30]);
     const pick = sql.includes("GROUP BY task") ? rows.tasks : sql.includes("GROUP BY model") ? rows.models : rows.totals;
@@ -69,6 +83,7 @@ describe("loadAiUsage", () => {
       // A model with no tokens needs no price.
       unpricedModels: [],
       jobs: { active: 10, embedded: 4, withoutListedSkills: 5, model: "gemini-embedding-001" },
+      decoder: { decoded: 6, listedSalary: 1, statedSalary: 3, estimated: 2, linesKept: 40, linesDropped: 2 },
     });
     const price = PRICING.perMillionTokens["gemini-3.5-flash-lite"];
     const userUsd = (40000 * price.input + 8000 * price.output) / 1e6;

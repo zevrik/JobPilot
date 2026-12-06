@@ -5,6 +5,7 @@ import { NOTES_MAX } from "@/lib/limits";
 import { BadRequestError, handleApiError, jsonError, parseBody } from "@/server/api-response";
 import { requireUser } from "@/server/auth";
 import { query } from "@/server/db";
+import { DECODING_DETAIL_SQL, toJobDecoding } from "@/server/decoder/result";
 import { MATCH_LIST_SELECT, MatchListRowSchema, toMatchListItem } from "@/server/matches/list";
 
 const IdParamSchema = z.coerce.number().int().positive();
@@ -40,7 +41,7 @@ const UpdatedMatchSchema = z.object({
   updated_at: z.coerce.date(),
 });
 
-const MatchDetailRowSchema = MatchListRowSchema.extend({ description_text: z.string() });
+const MatchDetailRowSchema = MatchListRowSchema.extend({ description_text: z.string(), decoding: z.unknown() });
 
 /** Load one match with its full job description (for the job drawer). */
 export async function GET(
@@ -55,7 +56,7 @@ export async function GET(
       throw new BadRequestError("Match id must be a positive integer");
     }
     const rows = await query(
-      MATCH_LIST_SELECT.replace("j.apply_url,", "j.apply_url, j.description_text,") +
+      MATCH_LIST_SELECT.replace("j.apply_url,", `j.apply_url, j.description_text, ${DECODING_DETAIL_SQL},`) +
         `
         WHERE m.id = $1::bigint AND m.user_id = $2::uuid
         GROUP BY m.id, j.id, c.name;
@@ -69,7 +70,7 @@ export async function GET(
     }
     const item = toMatchListItem(row);
     return NextResponse.json({
-      data: { ...item, job: { ...item.job, descriptionText: row.description_text } },
+      data: { ...item, job: { ...item.job, descriptionText: row.description_text, decoding: toJobDecoding(row.decoding) } },
     });
   } catch (err) {
     return handleApiError(err, "Failed to load match");

@@ -2,6 +2,7 @@ import "server-only";
 
 import { z } from "zod";
 
+import { DECODED_SUMMARY_SQL, toDecodedSummary } from "@/server/decoder/result";
 import { ExplainMatchOutputSchema } from "@/server/llm/schemas";
 
 /** Shared SELECT for match list/detail queries; callers append WHERE/GROUP BY/ORDER BY. */
@@ -32,6 +33,7 @@ export const MATCH_LIST_SELECT = `
     j.apply_url,
     j.posted_at,
     j.quality_score,
+    ${DECODED_SUMMARY_SQL},
     COALESCE(
       JSON_AGG(JSON_BUILD_OBJECT('flag_type', jf.flag_type, 'reason', jf.reason))
         FILTER (WHERE jf.id IS NOT NULL),
@@ -69,6 +71,8 @@ export const MatchListRowSchema = z.object({
   apply_url: z.string(),
   posted_at: z.coerce.date().nullable(),
   quality_score: z.coerce.number().int(),
+  /** Parsed leniently by toDecodedSummary: a malformed decoding shows as none. */
+  decoded: z.unknown().optional(),
   flags: z.array(z.object({ flag_type: z.string(), reason: z.string() })),
 });
 
@@ -105,6 +109,7 @@ export function toMatchListItem(r: MatchListRow) {
       postedAt: r.posted_at?.toISOString() ?? null,
       qualityScore: r.quality_score,
       flags: r.flags,
+      decoded: toDecodedSummary(r.decoded ?? null),
     },
   };
 }

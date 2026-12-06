@@ -15,6 +15,7 @@ RUN pip install --no-cache-dir .
 COPY pipeline/companies.json ./companies.json
 COPY shared/skills.json ./shared/skills.json
 COPY shared/embedding.json ./shared/embedding.json
+COPY shared/decoder.json ./shared/decoder.json
 
 RUN chown -R app:app /app
 

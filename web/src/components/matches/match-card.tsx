@@ -2,12 +2,13 @@
 
 import { Bookmark, BookmarkCheck, MapPin, Sparkles, Wifi, X } from "lucide-react";
 
+import { SalaryBadge, SignalChips } from "@/components/matches/decoded-posting";
 import { MeaningCaption, QualityBadge, ScoreRing } from "@/components/matches/score-visuals";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import type { MatchItem } from "@/lib/api-types";
-import { formatSalary, matchedSkills, timeAgo } from "@/lib/format";
+import { matchedSkills, timeAgo } from "@/lib/format";
 
 export interface MatchCardActions {
   onOpen: (match: MatchItem) => void;
@@ -33,7 +34,6 @@ export function MatchCard({
   readOnly?: boolean;
 }) {
   const { job } = match;
-  const salary = formatSalary(job);
   const posted = timeAgo(job.postedAt);
   const skills = matchedSkills(job.skills, targets);
   const saved = match.status === "saved";
@@ -77,9 +77,11 @@ export function MatchCard({
                 Remote
               </Badge>
             )}
-            {salary && <Badge variant="secondary">{salary}</Badge>}
+            <SalaryBadge job={job} />
             {posted && <span className="text-xs text-muted-foreground">Posted {posted}</span>}
           </div>
+
+          <SignalChips decoded={job.decoded} />
 
           {skills.length > 0 && (
             <ul className="mt-3 flex flex-wrap gap-1.5" aria-label="Matched skills">

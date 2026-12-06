@@ -13,6 +13,21 @@ export function formatSalary(job: Pick<MatchJob, "salaryMin" | "salaryMax" | "cu
   return one === null ? null : `${fmt(one)}${salaryMax === null ? "+" : ""}`;
 }
 
+const SYMBOLS: Record<string, string> = { USD: "$", EUR: "€", GBP: "£", CAD: "C$", INR: "₹", AUD: "A$" };
+const PERIOD_SUFFIX = { year: "", month: "/mo", hour: "/hr" } as const;
+
+/**
+ * A salary from the posting decoder: "$120k–$150k", "€55k", "$45–$60/hr", "540k–600k SEK". Unlike formatSalary, one
+ * number means exactly that amount (the posting states one figure), not a minimum.
+ */
+export function formatSalaryRange(r: { min: number; max: number | null; currency: string; period?: keyof typeof PERIOD_SUFFIX }): string {
+  const symbol = SYMBOLS[r.currency];
+  const amount = (n: number) => (n >= 1000 ? `${Math.round(n / 1000)}k` : Number.isInteger(n) ? String(n) : n.toFixed(2));
+  const each = (n: number) => (symbol ? `${symbol}${amount(n)}` : amount(n));
+  const body = r.max !== null && r.max !== r.min ? `${each(r.min)}–${each(r.max)}` : each(r.min);
+  return `${body}${PERIOD_SUFFIX[r.period ?? "year"]}${symbol ? "" : ` ${r.currency}`}`;
+}
+
 /** "today", "3 days ago", "5 weeks ago". */
 export function timeAgo(iso: string | null, now: Date = new Date()): string | null {
   if (!iso) return null;

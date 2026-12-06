@@ -57,6 +57,18 @@ flowchart LR
    upserted into `job_embeddings`, committed batch by batch. On a per-minute 429 it waits as told and halves the batch
    (50 down to 5); on a daily quota, after `EMBED_MAX_JOBS` (800) or after `EMBED_MAX_SECONDS` it stops, and the next night continues. The free tier's daily quota (about 1,000 texts per project) is shared with profile embeddings, hence the 800 cap. Without
    `GEMINI_API_KEY` the step is skipped.
+9. **Decode** (`python -m pipeline.decode`, `pipeline/decode.py`): active jobs seen in the last 7 days whose
+   `job_decodings.text_hash` is not `<prompt version>:<md5 of title, location and description>` (new, edited, or
+   decoded by an older prompt) go to Gemini's `generateContent` 5 at a time, with a JSON schema and the model from
+   `GEMINI_DECODER_MODEL`. A posting over 12,000 characters is sent as its first 8,000 and last 4,000 (pay ranges
+   are often last). `verify_decoding` keeps a must-have, nice-to-have or signal only if its quote is in the posting
+   (ignoring case, spacing and curly quotes); a signal also needs one of its evidence words in the quote, and an
+   offer (relocation support, visa sponsorship) is dropped when its quote is negated; contradicting visa signals
+   cancel out. A salary needs its numbers in its quote, a known currency and a sane size for its period. Batches are
+   committed one by one; a run stops at `DECODE_MAX_REQUESTS` (150), `DECODE_MAX_SECONDS` or a daily quota, waits
+   on a per-minute 429, and paces requests 4 seconds apart. Finally `refresh_estimates` recomputes every salary
+   estimate: the median yearly range of at least 5 decoded postings with the same role type, level and country
+   (the most common currency among them), except for broad role types (`noEstimateFamilies`) and an unknown level.
 
 ### A user's first session
 
@@ -163,6 +175,14 @@ this flow changes the preferences without one of these two requests.
 3. The scores are written to `matches.meaning_score` next to the rule score, which is unchanged and still decides
    the order. If the budget is used up or anything fails, the refresh goes on without them.
 
+### Decoded posting (`web/src/server/decoder/`, `components/matches/decoded-posting.tsx`)
+
+- The match list adds a scalar subquery (`DECODED_SUMMARY_SQL`) with the signal kinds and salary fields, so cards
+  show signal chips and, when the board gives no salary, the stated one or a labelled estimate. The job detail and
+  `/demo` add the whole decoding (`DECODING_DETAIL_SQL`). Labels and tones come from `shared/decoder.json`
+  (`DECODER`, checked against the file by a test). Unknown signal kinds and malformed rows are left out, and nothing
+  here calls Gemini.
+
 ### AI report card (`web/src/server/eval/`, `web/src/server/report-card/`, `/report-card`)
 
 - **Test set** (`eval/cases.ts`): 20 preference requests with the expected filters (and fields that must stay
@@ -190,7 +210,9 @@ this flow changes the preferences without one of these two requests.
   answers excluded: totals by status, cache hits, median and 95th percentile latency of answers from the model
   (overall and per task), and tokens per model split by whether the request had a user. A dated price table turns
   tokens into a paid-tier estimate. The result is kept in memory for 10 minutes. No per-person row leaves the
-  module. The fourth query counts active jobs, how many have an embedding and how many name no listed skill.
+  module. The fourth query counts active jobs, how many have an embedding and how many name no listed skill, and
+  the decoder's coverage, salaries (board fields, stated in the text, estimated) and lines kept or removed by the
+  quote check.
 - **Page** (`app/report-card/page.tsx`): public and rendered on request. If the usage queries fail it still shows
   the test set results.
 
@@ -207,6 +229,7 @@ this flow changes the preferences without one of these two requests.
 | Database access | `web/src/server/db.ts` | One `pg` pool, parameterized SQL, Zod row validation |
 | Ranking | `web/src/server/ranking/score.ts` | Hard filters and the 100-point score |
 | Matches | `web/src/server/matches/` | Refresh (rank, meaning scores, top-3 explanations) and listing |
+| Posting decoder | `pipeline/pipeline/decode.py`, `web/src/server/decoder/`, `shared/decoder.json` | Decoding, quote checks, salary estimates, display |
 | Embeddings | `pipeline/pipeline/embed.py`, `web/src/server/embeddings/`, `shared/embedding.json` | Job and profile text, vectors, the meaning score |
 | Gemini layer | `web/src/server/llm/` | Cache, budget, prompts, schemas, mock answers |
 | Ask agent | `web/src/server/agent/` | The agent loop, its three SQL tools and the check of the job ids an answer cites |
@@ -224,7 +247,7 @@ Every service runs on a free plan, so the design keeps usage low and bounded:
 
 | Service | How JobPilot stays inside it |
 |---|---|
-| Gemini API | Calls only for preferences, resume skills, the top 3 explanations Ask JobPilot steps (at most 5 per question) and one call per analysis of your choices, plus one embedding per profile change; job embeddings run nightly in the pipeline within the free per-minute quota; every answer cached; hard daily caps (150 overall, 20 per user by default); deterministic fallback when capped; `/demo` never calls it |
+| Gemini API | Calls only for preferences, resume skills, the top 3 explanations Ask JobPilot steps (at most 5 per question) and one call per analysis of your choices, plus one embedding per profile change; posting decoding runs once per job in the pipeline, 5 jobs per request and at most 150 requests a night on its own model (`GEMINI_DECODER_MODEL`); job embeddings run nightly in the pipeline within the free per-minute quota; every answer cached; hard daily caps (150 overall, 20 per user by default); deterministic fallback when capped; `/demo` never calls it |
 | Neon PostgreSQL | One small database; stale and duplicate jobs are kept as statuses rather than copies; pooled connections from serverless functions |
 | GitHub Actions | One pipeline run a day; the image is built only when `pipeline/` or `shared/` changes |
 | Vercel | Serverless functions only; no background jobs on Vercel |

@@ -70,6 +70,11 @@ postings from public company job boards against it, and every score comes with i
   (0-100): how close the job's text is to your profile and your own words, from Gemini embeddings compared in
   pgvector. It is shown side by side and does not change the ranking; the report card measures whether it orders
   jobs better.
+- **A decoded posting.** Each job's drawer splits the posting into must-haves and nice-to-haves, lists signals such
+  as on-call, relocation, visa sponsorship, set office days or "fast-paced", and shows the salary the posting states
+  in its text. Every line shows the words it came from. Cards show the signals as chips. When a posting states no
+  salary, an estimate from at least 5 similar postings that do (same role type, level and country) is shown and
+  labelled as one.
 
 **Track your applications**
 
@@ -137,6 +142,9 @@ Measured numbers (jobs collected, duplicates removed, cache hit rate, tests, Lig
 9. **Compare meaning.** After collecting, the nightly job turns each new posting into a Gemini embedding (a list of
    768 numbers) stored in pgvector. When your matches refresh, your profile is embedded once (cached until it
    changes) and compared with those vectors to give each job a meaning score next to its fit score.
+10. **Decode.** The nightly job also sends each new posting to Gemini once, 5 to a request (not once per person).
+    Gemini quotes the posting for every must-have, nice-to-have, signal and salary, and plain code throws away any
+    line whose quote is not in the posting. Code then works out salary estimates from the postings that state one.
 
 ```mermaid
 flowchart LR
@@ -279,6 +287,12 @@ is skipped and meaning scores are missing. `EMBED_MAX_JOBS` (default 800) and `E
 cap one run. The embedding model and its settings are fixed in [shared/embedding.json](shared/embedding.json), which
 both the pipeline and the web app read, so job and profile vectors always come from the same model.
 
+The posting decoder step also needs the GitHub Actions **variable** `GEMINI_DECODER_MODEL` (the model is
+configuration, not code; without it the step is skipped). Use a different model from the app's `GEMINI_MODEL` so
+the two do not share a free-tier daily quota. `DECODE_MAX_REQUESTS` (default 150 requests of 5 jobs),
+`DECODE_MAX_SECONDS` (1500) and `DECODE_MIN_INTERVAL_S` (4) cap a run. Its signal list, role types and checks are in
+[shared/decoder.json](shared/decoder.json).
+
 Production uses `LLM_MODE=live`; preview deployments use `mock`. The weekly email schedule (Mondays 08:00 UTC) is
 in [web/vercel.json](web/vercel.json).
 
@@ -354,6 +368,12 @@ image). CI also requires 90% coverage on the rule modules (`normalize`, `dedupe`
   ranking until the numbers say it helps. The report card scores four ways of ordering 40 labelled jobs: the fit
   score, plain word overlap with no AI, the meaning score and a blend. The word-overlap baseline is there to be
   honest: most of the gain comes from reading your own words and the whole posting, not from the AI itself.
+- **Decoded once per job, checked by code.** Decoding runs in the nightly pipeline, so its cost grows with new
+  postings (about 10 a day once the backlog is done), not with users. The model must quote the posting for every
+  line, and code drops a line whose quote is not in the posting, a signal whose quote does not mention it (or, for
+  an offer such as visa sponsorship, says "not"), and a salary whose numbers are not in its quote. The salary
+  estimate is computed by code from real stated salaries rather than guessed by the model, and broad role types
+  (operations, other) get none, since a cook and a supply manager share that type.
 - **Suggested, never silent.** Learning from your choices could quietly change what you see, so it never changes
   a filter on its own. Code finds every pattern and counts it. The AI only chooses among them and words the
   sentence, and it never sees your job history, only the counted patterns with short posting excerpts, marked as
@@ -389,6 +409,11 @@ image). CI also requires 90% coverage on the rule modules (`normalize`, `dedupe`
   existing jobs are covered over about a week, and jobs without an embedding show no meaning score. A busy day can
   use up the quota; refreshes then show no meaning scores until it resets. A posting edited after it was embedded
   keeps its first vector. Embedding requests report no token counts, so the cost estimate leaves them out.
+- The posting decoder covers about 750 jobs a night, so the existing jobs are decoded over about 9 nights; until
+  then a drawer says "Not decoded yet". A quote proves the words are in the posting, not that the model read them
+  right (for example, "fast-paced" can describe a test process). Salary estimates need 5 postings with the same
+  role type, level and country that state a salary, so many jobs have none. The decoded salary is shown, but the
+  minimum-salary filter and "Shows salary" still use only the job board's salary fields.
 - The resume score needs PDFs with selectable text (no OCR), and finds sections by common English headings.
 - Near-duplicate detection only compares jobs at the same company and location.
 - Live AI is capped by the daily budget (150 calls overall, 20 per user by default). Past the cap, you get
@@ -417,7 +442,8 @@ JobPilot/
   web/          Next.js app: pages, API routes, ranking, Gemini layer, weekly email
   pipeline/     Python job collector (fetch, normalize, dedupe, flag) + Dockerfile + companies.json
   db/           Forward-only SQL migrations and the migration runner
-  shared/       skills.json (the skill list) and embedding.json (the embedding model), used by web and pipeline
+  shared/       skills.json (skill list), embedding.json (embedding model), decoder.json (posting decoder), used by
+                web and pipeline
   docs/         architecture, schema, METRICS, ADRs, brand assets, demo GIF
   docs/agent/   Rules and phase tracker for AI coding agents
   .github/      CI, nightly pipeline and Docker publish workflows

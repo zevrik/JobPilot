@@ -12,6 +12,7 @@ erDiagram
   jobs ||--o{ jobs : "canonical_job_id"
   jobs ||--o{ job_flags : "flagged_by"
   jobs ||--o| job_embeddings : "embedded_as"
+  jobs ||--o| job_decodings : "decoded_as"
   jobs ||--o{ matches : "matched_in"
   users ||--o| user_profiles : "has"
   users ||--o| preferences : "sets"
@@ -79,6 +80,27 @@ erDiagram
     text text_hash
     vector embedding
     timestamptz embedded_at
+  }
+
+  job_decodings {
+    bigint job_id PK,FK
+    text model
+    text prompt_version
+    text text_hash
+    jsonb result
+    text role_family
+    text level
+    text country
+    integer salary_min
+    integer salary_max
+    text salary_currency
+    text salary_period
+    integer estimate_low
+    integer estimate_high
+    text estimate_currency
+    integer estimate_n
+    text estimate_basis
+    timestamptz decoded_at
   }
 
   pipeline_runs {
@@ -234,3 +256,10 @@ erDiagram
 - `matches.meaning_score` (migration 0009): 0-100, how close the job's text is to the user's profile, written at
   refresh next to `score`. Null when the job has no embedding or the profile could not be embedded. It does not
   affect ranking. The profile vector is not stored in a table; it is cached in `llm_cache` like other AI answers.
+- `job_decodings` (migration 0010): one row per decoded job, written by the nightly pipeline. `result` holds the
+  checked must-haves and nice-to-haves (`{item, quote}`), signals (`{kind, quote}`), the stated salary with its
+  quote, and `dropped` (AI lines removed by the quote check). `role_family` and `level` come from fixed lists in
+  `shared/decoder.json`; `country` is an ISO code or null. `text_hash` is `<prompt version>:<md5 of title, location
+  and description>`, so a new prompt version or an edited posting is decoded again. The `estimate_*` columns are
+  recomputed after every run for jobs with no stated or listed salary; a partial index on (role_family, country,
+  level) covers the stated yearly salaries they are computed from. Rows are deleted with their job.

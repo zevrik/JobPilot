@@ -3,6 +3,7 @@
 import { CheckCircle2, ExternalLink, Sparkles, Wand2 } from "lucide-react";
 import Link from "next/link";
 
+import { DecodedPosting, SalaryBadge } from "@/components/matches/decoded-posting";
 import { MatchNotes } from "@/components/matches/match-notes";
 import { QualityBadge, ScoreBreakdownBars, ScoreRing } from "@/components/matches/score-visuals";
 import { Badge } from "@/components/ui/badge";
@@ -10,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { MatchItem, SkillGap } from "@/lib/api-types";
-import { formatSalary, timeAgo } from "@/lib/format";
+import { timeAgo } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 const IMPORTANCE_STYLE: Record<SkillGap["importance"], string> = {
@@ -39,7 +40,6 @@ export function JobDrawer({
   readOnly?: boolean;
 }) {
   const job = match?.job;
-  const salary = job ? formatSalary(job) : null;
   const posted = job ? timeAgo(job.postedAt) : null;
 
   return (
@@ -71,7 +71,7 @@ export function JobDrawer({
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
               {job.isRemote && <Badge variant="accent">Remote</Badge>}
-              {salary && <Badge variant="secondary">{salary}</Badge>}
+              <SalaryBadge job={job} />
               {job.employmentType && <Badge variant="outline">{job.employmentType}</Badge>}
               {posted && <span className="text-xs text-muted-foreground">Posted {posted}</span>}
               <QualityBadge flags={job.flags} qualityScore={job.qualityScore} />
@@ -160,6 +160,8 @@ export function JobDrawer({
               </ul>
             </section>
           )}
+
+          <DecodedPosting decoding={job.decoding} loading={loading} />
 
           <section aria-labelledby="breakdown-h">
             <h3 id="breakdown-h" className="text-sm font-semibold">

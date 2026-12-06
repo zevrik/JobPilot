@@ -57,6 +57,23 @@ jobs:
             ghcr.io/zevrik/jobpilot-pipeline:latest \
             -m pipeline.embed
 
+      - name: Decode new job postings
+        timeout-minutes: 35
+        # Gemini reads each new posting once (must-haves, nice-to-haves, signals, stated salary); code keeps only
+        # lines whose quote is in the posting. Skips itself without the GEMINI_API_KEY secret or the
+        # GEMINI_DECODER_MODEL variable. DECODE_MAX_REQUESTS caps a night (default 150 requests of 5 jobs).
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_DECODER_MODEL: ${{ vars.GEMINI_DECODER_MODEL }}
+        run: |
+          docker run --rm --entrypoint python \
+            -e DATABASE_URL \
+            -e GEMINI_API_KEY \
+            -e GEMINI_DECODER_MODEL \
+            ghcr.io/zevrik/jobpilot-pipeline:latest \
+            -m pipeline.decode
+
       - name: Export latest pipeline_runs stats JSON
         if: always()
         env:

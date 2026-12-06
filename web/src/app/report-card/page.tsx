@@ -212,6 +212,37 @@ function MatchingResults({ matching, jobs }: { matching: Matching; jobs: AiUsage
   );
 }
 
+function DecoderResults({ decoder, active }: { decoder: AiUsage["decoder"]; active: number }) {
+  const checked = decoder.linesKept + decoder.linesDropped;
+  return (
+    <>
+      <p>
+        Once a night, Gemini reads each new posting once (not once per person) and splits it into must-haves and
+        nice-to-haves, names signals such as on-call, relocation or visa sponsorship, and reads the salary the posting
+        states. Every line has to quote the posting. Plain code then removes any line whose quote is not in the posting,
+        any signal whose quote does not mention it, and any salary whose numbers are not in its quote.
+      </p>
+      <p>
+        {int(decoder.decoded)} of the {int(active)} jobs ranked today are decoded so far.{" "}
+        {checked > 0
+          ? `Of ${int(checked)} lines the AI wrote for them, ${int(decoder.linesDropped)} (${pct(decoder.linesDropped, checked)}) were removed by that check.`
+          : ""}
+      </p>
+      <p>
+        <strong>Salary.</strong> {int(decoder.listedSalary)} of the {int(active)} jobs have a salary in the job
+        board&apos;s own fields. The decoder found a salary stated in the text of {int(decoder.statedSalary)} of the decoded
+        ones.{" "}
+        {decoder.estimated > 0
+          ? `For ${int(decoder.estimated)} more that state none, the app shows an estimate:`
+          : "None of the jobs without one has an estimate yet; an estimate needs"}{" "}
+        {decoder.estimated > 0 ? "the median range of at least 5" : "at least 5"} postings with the same role type, level and
+        country that state one. Broad role types such as operations get no
+        estimate. It is labelled as an estimate.
+      </p>
+    </>
+  );
+}
+
 async function loadUsage(): Promise<AiUsage | null> {
   try {
     return await getAiUsage();
@@ -373,6 +404,14 @@ export default async function ReportCardPage() {
             <MatchingResults matching={report.matching} jobs={usage?.jobs ?? null} />
           ) : (
             <p>The matching part of the last run failed, so there are no results for it.</p>
+          )}
+        </Section>
+
+        <Section id="decoder" title="Posting decoder: checked against the posting">
+          {usage ? (
+            <DecoderResults decoder={usage.decoder} active={usage.jobs.active} />
+          ) : (
+            <p>Decoder figures come from the database, which is unavailable right now.</p>
           )}
         </Section>
 

@@ -4,12 +4,25 @@ import {
   compactNumber,
   formatDay,
   formatSalary,
+  formatSalaryRange,
   matchedSkills,
   qualityLevel,
   targetSkillSet,
   timeAgo,
   toDateInputValue,
 } from "@/lib/format";
+
+describe("formatSalaryRange", () => {
+  it.each([
+    [{ min: 120000, max: 150000, currency: "USD", period: "year" as const }, "$120k–$150k"],
+    [{ min: 55000, max: null, currency: "EUR" }, "€55k"],
+    [{ min: 45, max: 60.5, currency: "USD", period: "hour" as const }, "$45–$60.50/hr"],
+    [{ min: 540000, max: 600000, currency: "SEK", period: "year" as const }, "540k–600k SEK"],
+    [{ min: 9000, max: 9000, currency: "GBP", period: "month" as const }, "£9k/mo"],
+  ])("formats %o as %s", (range, expected) => {
+    expect(formatSalaryRange(range)).toBe(expected);
+  });
+});
 
 describe("formatSalary", () => {
   it.each([

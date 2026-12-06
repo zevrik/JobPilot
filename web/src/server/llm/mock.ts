@@ -6,6 +6,7 @@ import type {
   AgentStepRecord,
 } from "@/server/llm/prompts/ask-agent";
 import { CHANGES_FOR_SIGNAL, type LearnPatternsInput, type LearnSignal } from "@/server/llm/prompts/learn-patterns";
+import type { InterviewQuestionsInput, InterviewScoreInput, InterviewTopicKind } from "@/server/llm/prompts/interview";
 import type { ResumeTipsInput } from "@/server/llm/prompts/resume-tips";
 import type { RoadmapPlanInput } from "@/server/llm/prompts/roadmap-plan";
 import type { TailorBulletsInput } from "@/server/llm/prompts/tailor-resume";
@@ -15,6 +16,8 @@ import type {
   AgentStepOutput,
   ExplainMatchOutput,
   ExtractSkillsOutput,
+  InterviewQuestionsOutput,
+  InterviewScoreOutput,
   LearnPatternsOutput,
   LlmTaskName,
   ParsePreferencesOutput,
@@ -339,6 +342,80 @@ function mockRoadmapPlan(input: Partial<RoadmapPlanInput>): RoadmapPlanOutput {
   };
 }
 
+const MOCK_QUESTION: Record<InterviewTopicKind, (label: string) => { question: string; why: string; tip: string }> = {
+  gap: (label) => ({
+    question: `This role uses ${label}. What experience do you have that comes closest, and how would you get up to speed?`,
+    why: `The job lists ${label} and your profile does not, so they want to see how you would close the gap.`,
+    tip: "Be honest about the gap, name the closest work you have done, and give a concrete plan to learn it.",
+  }),
+  strength: (label) => ({
+    question: `Tell me about a project where you used ${label}. What was your part, and what was the result?`,
+    why: `They want proof that your ${label} experience is real and recent.`,
+    tip: "Pick one project and walk through the situation, what you did yourself, and a result you can measure.",
+  }),
+  requirement: (label) => ({
+    question: `The posting asks for this: "${label}". How does your experience meet it?`,
+    why: "This is a must-have in the posting, so expect to be asked about it directly.",
+    tip: "Answer with one specific example rather than a general claim.",
+  }),
+  role: (label) => ({
+    question: `Why are you interested in this role (${label})?`,
+    why: "They want to know you understand the job and would stay motivated in it.",
+    tip: "Link two or three things from the posting to your own experience and goals.",
+  }),
+};
+
+function mockInterviewQuestions(input: Partial<InterviewQuestionsInput>): InterviewQuestionsOutput {
+  const topics = Array.isArray(input.topics) ? input.topics : [];
+  const questions: InterviewQuestionsOutput["questions"] = topics.slice(0, 7).map((t) => ({
+    topic: t.id,
+    ...MOCK_QUESTION[t.kind](t.label),
+  }));
+  const role = topics.find((t) => t.kind === "role");
+  if (role) {
+    questions.push({
+      topic: role.id,
+      question: "Tell me about a time you disagreed with a teammate. How did you handle it?",
+      why: "They want to see how you work with others when things get hard.",
+      tip: "Use a real example, stay fair to the other person, and say what you learned.",
+    });
+  }
+  return { questions: questions.slice(0, 8) };
+}
+
+/** The first `n` words of `text`, copied exactly (so the quote check passes). */
+function leadingWords(text: string, n: number): string {
+  return text.trim().match(new RegExp(`^(?:\\S+\\s+){0,${n - 1}}\\S+`))?.[0] ?? text.trim();
+}
+
+function mockInterviewScore(input: Partial<InterviewScoreInput>): InterviewScoreOutput {
+  const answer = typeof input.answer === "string" ? input.answer : "";
+  const words = answer.split(/\s+/).filter(Boolean);
+  const sentences = answer.split(/[.!?]+/).filter((s) => s.trim().length > 0).length;
+  const label = (input.topic?.label ?? "").toLowerCase();
+  const onTopic = label.split(/\W+/).some((w) => w.length > 2 && answer.toLowerCase().includes(w));
+  const hasNumber = /\d/.test(answer);
+  const clamp = (n: number) => Math.max(1, Math.min(5, n));
+  const feedback: InterviewScoreOutput["feedback"] = [];
+  if (words.length > 0) {
+    feedback.push({ kind: "strength", quote: leadingWords(answer, 6), comment: "You get straight to the point, which interviewers like." });
+  }
+  if (!hasNumber && words.length > 0) {
+    feedback.push({
+      kind: "improve",
+      quote: words.slice(-5).join(" "),
+      comment: "Add a result you can measure, such as time saved or users served.",
+    });
+  }
+  return {
+    relevance: clamp(onTopic ? 4 : 2),
+    specifics: clamp(2 + (hasNumber ? 1 : 0) + (words.length >= 60 ? 1 : 0)),
+    structure: clamp(2 + (sentences >= 3 ? 1 : 0) + (words.length >= 120 ? 1 : 0)),
+    feedback,
+    follow_up: `What would you do differently if you did that again${label ? `, especially around ${input.topic?.label}` : ""}?`,
+  };
+}
+
 function mockLearnPatterns(input: Partial<LearnPatternsInput>): LearnPatternsOutput {
   const signals = Array.isArray(input.signals) ? input.signals : [];
   const suggestions: LearnPatternsOutput["suggestions"] = [];
@@ -382,6 +459,12 @@ export function buildMockResponse(task: LlmTaskName, input: unknown): unknown {
   }
   if (task === "learnPatterns") {
     return mockLearnPatterns((input ?? {}) as Partial<LearnPatternsInput>);
+  }
+  if (task === "interviewQuestions") {
+    return mockInterviewQuestions((input ?? {}) as Partial<InterviewQuestionsInput>);
+  }
+  if (task === "interviewScore") {
+    return mockInterviewScore((input ?? {}) as Partial<InterviewScoreInput>);
   }
   if (task === "roadmapPlan") {
     return mockRoadmapPlan((input ?? {}) as Partial<RoadmapPlanInput>);

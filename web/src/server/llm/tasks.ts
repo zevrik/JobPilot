@@ -36,6 +36,19 @@ import {
   type RoadmapPlanInput,
 } from "@/server/llm/prompts/roadmap-plan";
 import {
+  buildInterviewQuestionsPrompt,
+  buildInterviewScorePrompt,
+  INTERVIEW_QUESTIONS_PROMPT_VERSION,
+  INTERVIEW_QUESTIONS_SYSTEM,
+  INTERVIEW_SCORE_PROMPT_VERSION,
+  INTERVIEW_SCORE_SYSTEM,
+  MAX_ANSWER_CHARS,
+  MAX_POSTING_CHARS,
+  MAX_TOPICS,
+  type InterviewQuestionsInput,
+  type InterviewScoreInput,
+} from "@/server/llm/prompts/interview";
+import {
   buildParsePreferencesPrompt,
   PARSE_PREFERENCES_PROMPT_VERSION,
   PARSE_PREFERENCES_SYSTEM,
@@ -67,6 +80,8 @@ import {
   AgentStepOutputSchema,
   ExplainMatchOutputSchema,
   ExtractSkillsOutputSchema,
+  InterviewQuestionsOutputSchema,
+  InterviewScoreOutputSchema,
   LearnPatternsOutputSchema,
   ParsePreferencesOutputSchema,
   ResumeTipsOutputSchema,
@@ -75,6 +90,8 @@ import {
   VerifyTailoringOutputSchema,
   type AgentStepOutput,
   type ExplainMatchOutput,
+  type InterviewQuestionsOutput,
+  type InterviewScoreOutput,
   type LearnPatternsOutput,
   type ParsedPreferences,
   type ParsePreferencesOutput,
@@ -417,5 +434,55 @@ export async function roadmapPlan(
     userId,
     systemInstruction: ROADMAP_PLAN_SYSTEM,
     userPrompt: buildRoadmapPlanPrompt(capped),
+  });
+}
+
+const clip = (s: string, n: number) => s.slice(0, n);
+
+/** Interview prep: likely questions for one job, each tied to a topic id code listed. One request, cached. */
+export async function interviewQuestions(
+  input: InterviewQuestionsInput,
+  userId: string | null,
+): Promise<GenerateJsonResult<InterviewQuestionsOutput>> {
+  const capped: InterviewQuestionsInput = {
+    job: { title: clip(input.job.title, 160), company: clip(input.job.company, 120) },
+    topics: input.topics.slice(0, MAX_TOPICS).map((t) => ({
+      ...t,
+      label: clip(t.label, 160),
+      quote: t.quote === null ? null : clip(t.quote, 240),
+    })),
+    userSkills: input.userSkills.slice(0, 40).map((s) => clip(s, 60)),
+    posting: clip(input.posting, MAX_POSTING_CHARS),
+  };
+  return generateJson<InterviewQuestionsOutput>({
+    task: "interviewQuestions",
+    promptVersion: INTERVIEW_QUESTIONS_PROMPT_VERSION,
+    input: capped,
+    schema: InterviewQuestionsOutputSchema,
+    userId,
+    systemInstruction: INTERVIEW_QUESTIONS_SYSTEM,
+    userPrompt: buildInterviewQuestionsPrompt(capped),
+  });
+}
+
+/** Interview prep: scores one practice answer on a 1-5 rubric with quoted feedback. One request, cached. */
+export async function interviewScore(
+  input: InterviewScoreInput,
+  userId: string | null,
+): Promise<GenerateJsonResult<InterviewScoreOutput>> {
+  const capped: InterviewScoreInput = {
+    job: { title: clip(input.job.title, 160), company: clip(input.job.company, 120) },
+    topic: { kind: input.topic.kind, label: clip(input.topic.label, 160) },
+    question: clip(input.question, 300),
+    answer: clip(input.answer, MAX_ANSWER_CHARS),
+  };
+  return generateJson<InterviewScoreOutput>({
+    task: "interviewScore",
+    promptVersion: INTERVIEW_SCORE_PROMPT_VERSION,
+    input: capped,
+    schema: InterviewScoreOutputSchema,
+    userId,
+    systemInstruction: INTERVIEW_SCORE_SYSTEM,
+    userPrompt: buildInterviewScorePrompt(capped),
   });
 }

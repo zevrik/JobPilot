@@ -1,6 +1,6 @@
 "use client";
 
-import { CheckCircle2, ExternalLink, Sparkles, Wand2 } from "lucide-react";
+import { CheckCircle2, ExternalLink, MessagesSquare, Sparkles, Wand2 } from "lucide-react";
 import Link from "next/link";
 
 import { DecodedPosting, SalaryBadge } from "@/components/matches/decoded-posting";
@@ -96,6 +96,15 @@ export function JobDrawer({
               >
                 <Wand2 className="h-4 w-4" aria-hidden="true" />
                 Tailor my resume
+              </Link>
+            )}
+            {!readOnly && (match.status === "saved" || match.status === "applied") && (
+              <Link
+                href={`/app/interview/${match.id}`}
+                className="inline-flex h-10 items-center gap-2 rounded-lg border border-border bg-card px-4 text-sm font-medium hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+              >
+                <MessagesSquare className="h-4 w-4" aria-hidden="true" />
+                Interview prep
               </Link>
             )}
           </div>

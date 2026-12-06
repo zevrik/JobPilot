@@ -497,3 +497,49 @@ export interface RoadmapPlanData {
   simulated: boolean;
   notice: string | null;
 }
+
+export type InterviewTopicKind = "gap" | "strength" | "requirement" | "role";
+
+/** A topic code listed for the interview: a skill gap, another must-have, a strength, or the role itself. */
+export interface InterviewTopic {
+  id: string;
+  kind: InterviewTopicKind;
+  label: string;
+  /** The posting's words for it, when the decoder found them. */
+  quote: string | null;
+}
+
+export interface InterviewQuestion {
+  id: string;
+  topicId: string;
+  question: string;
+  why: string | null;
+  tip: string | null;
+}
+
+/** One scored practice answer. The total is added up by code; feedback quotes were checked against the answer. */
+export interface InterviewTurn {
+  question: string;
+  answer: string;
+  scores: { relevance: number; specifics: number; structure: number };
+  total: number;
+  feedback: { kind: "strength" | "improve"; quote: string; comment: string }[];
+  /** Feedback removed because its quote was not in the answer. */
+  removed: number;
+  followUp: string | null;
+  simulated: boolean;
+  scoredAt: string;
+}
+
+export interface InterviewPrep {
+  matchId: number;
+  job: { title: string; company: string };
+  topics: InterviewTopic[];
+  questions: InterviewQuestion[];
+  /** Turns by question id: the answer to the question, then the answer to its follow-up. */
+  answers: Record<string, InterviewTurn[]>;
+  removed: number;
+  simulated: boolean;
+  createdAt: string;
+  updatedAt: string;
+}

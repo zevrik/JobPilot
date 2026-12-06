@@ -197,6 +197,23 @@ this flow changes the preferences without one of these two requests.
   order and removes any field that states a count of jobs, roles or matches. Code's counts are attached to each plan.
   A used-up budget or an AI failure returns a notice; the counts still show.
 
+### Interview prep (`web/src/server/interview/`, `components/interview/`, `/app/interview/[matchId]`)
+
+- `POST /api/matches/{id}/interview` (saved or applied matches only, else 409 `NOT_SAVED`) builds topics in code
+  (`topics.ts`): decoded must-have lines mapped to skill-list skills, then the job's skills, split into gaps and
+  strengths by the user's skills (profile, must-haves, nice-to-haves, skills found in the active resume text);
+  must-haves not on the skill list become requirements; the role is always a topic. Gemini task
+  `interviewQuestions` (prompt v1) gets the topics and the first 4,000 characters of the posting inside
+  `<UNTRUSTED_POSTING>` (`<` escaped). `verifyQuestions` keeps questions whose topic id is listed, without links or
+  markup or repeats, at most 2 per topic and 8 in all. The result is upserted into `interview_preps`; making it
+  again clears the answers.
+- `POST /api/matches/{id}/interview/answer` (`{questionId, turn: 0|1, answer}`, 30-3,000 characters) sends the
+  question and the answer (fenced as `<CANDIDATE_ANSWER>`) to `interviewScore` (prompt v1): relevance, specifics
+  and structure 1-5, up to 4 feedback items with a quote each, and a follow-up. `verifyScore` drops feedback whose
+  quote is not in the answer (case, curly quotes, spacing and edge punctuation ignored) and sums the total. Turn 0
+  replaces the question's turns; turn 1 answers the follow-up and gets no further follow-up. Saved with
+  `jsonb_set` per question. A used-up budget is a 429, any other AI failure a 502.
+
 ### AI report card (`web/src/server/eval/`, `web/src/server/report-card/`, `/report-card`)
 
 - **Test set** (`eval/cases.ts`): 20 preference requests with the expected filters (and fields that must stay
@@ -245,6 +262,7 @@ this flow changes the preferences without one of these two requests.
 | Matches | `web/src/server/matches/` | Refresh (rank, meaning scores, top-3 explanations) and listing |
 | Posting decoder | `pipeline/pipeline/decode.py`, `web/src/server/decoder/`, `shared/decoder.json` | Decoding, quote checks, salary estimates, display |
 | Skill roadmap | `web/src/server/roadmap/` | Jobs each missing skill would lift or lower, the learning plan's checks |
+| Interview prep | `web/src/server/interview/` | Topics from the job and profile, the checks on questions and scores, storage |
 | Embeddings | `pipeline/pipeline/embed.py`, `web/src/server/embeddings/`, `shared/embedding.json` | Job and profile text, vectors, the meaning score |
 | Gemini layer | `web/src/server/llm/` | Cache, budget, prompts, schemas, mock answers |
 | Ask agent | `web/src/server/agent/` | The agent loop, its three SQL tools and the check of the job ids an answer cites |
@@ -262,7 +280,7 @@ Every service runs on a free plan, so the design keeps usage low and bounded:
 
 | Service | How JobPilot stays inside it |
 |---|---|
-| Gemini API | Calls only for preferences, resume skills, the top 3 explanations Ask JobPilot steps (at most 5 per question) one call per analysis of your choices and one per skill-roadmap learning plan, plus one embedding per profile change; posting decoding runs once per job in the pipeline, 5 jobs per request and at most 150 requests a night on its own model (`GEMINI_DECODER_MODEL`); job embeddings run nightly in the pipeline within the free per-minute quota; every answer cached; hard daily caps (150 overall, 20 per user by default); deterministic fallback when capped; `/demo` never calls it |
+| Gemini API | Calls only for preferences, resume skills, the top 3 explanations Ask JobPilot steps (at most 5 per question), one call per analysis of your choices, one per skill-roadmap learning plan, one per set of interview questions and one per scored practice answer, plus one embedding per profile change; posting decoding runs once per job in the pipeline, 5 jobs per request and at most 150 requests a night on its own model (`GEMINI_DECODER_MODEL`); job embeddings run nightly in the pipeline within the free per-minute quota; every answer cached; hard daily caps (150 overall, 20 per user by default); deterministic fallback when capped; `/demo` never calls it |
 | Neon PostgreSQL | One small database; stale and duplicate jobs are kept as statuses rather than copies; pooled connections from serverless functions |
 | GitHub Actions | One pipeline run a day; the image is built only when `pipeline/` or `shared/` changes |
 | Vercel | Serverless functions only; no background jobs on Vercel |

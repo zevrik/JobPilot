@@ -13,7 +13,7 @@ const loose = z.looseObject({});
  * hash of their input and are not linked to any account, so there is nothing per-user to export there.
  */
 export async function exportUserData(user: AuthenticatedUser) {
-  const [account, preferences, profile, resumes, matches, tailorings, suggestionDecisions, aiUsage] = await Promise.all([
+  const [account, preferences, profile, resumes, matches, tailorings, interviewPreps, suggestionDecisions, aiUsage] = await Promise.all([
     query(
       "SELECT email, display_name, created_at, digest_enabled AS weekly_email, digest_last_sent_at AS weekly_email_last_sent_at FROM users WHERE id = $1::uuid;",
       [user.id],
@@ -55,6 +55,17 @@ export async function exportUserData(user: AuthenticatedUser) {
       loose,
     ),
     query(
+      `SELECT j.title, c.name AS company, ip.result, ip.answers, ip.answers_scored, ip.created_at, ip.updated_at
+       FROM interview_preps ip
+       JOIN matches m ON m.id = ip.match_id
+       JOIN jobs j ON j.id = m.job_id
+       JOIN companies c ON c.id = j.company_id
+       WHERE ip.user_id = $1::uuid
+       ORDER BY ip.updated_at DESC;`,
+      [user.id],
+      loose,
+    ),
+    query(
       `SELECT kind, value, previous_value, evidence, decision, decided_at
        FROM preference_suggestions WHERE user_id = $1::uuid ORDER BY decided_at DESC, id DESC;`,
       [user.id],
@@ -75,6 +86,7 @@ export async function exportUserData(user: AuthenticatedUser) {
     resumes,
     matches,
     tailorings,
+    interviewPreps,
     suggestionDecisions,
     aiUsage,
   };
@@ -82,7 +94,7 @@ export async function exportUserData(user: AuthenticatedUser) {
 
 /**
  * Permanently delete an account: the Firebase sign-in first (so the account cannot be used again), then the
- * users row, which cascades to preferences, profile, resumes, matches, tailorings and suggestion decisions. AI usage counts stay without a user
+ * users row, which cascades to preferences, profile, resumes, matches, tailorings, interview preps and suggestion decisions. AI usage counts stay without a user
  * link (llm_events.user_id is ON DELETE SET NULL) so daily budgets remain accurate.
  */
 export async function deleteAccount(user: AuthenticatedUser): Promise<void> {

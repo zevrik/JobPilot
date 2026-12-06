@@ -80,6 +80,11 @@ postings from public company job boards against it, and every score comes with i
   drop below, net +5". The ranking code counts these by scoring every job again with the skill added, so they are
   what Matches would show. A button asks Gemini for a short learning plan for the top 3 skills; the AI writes only
   the plan, and any line in it that states a job count is removed.
+- **Interview prep for each saved job.** For a saved or applied job, JobPilot lists what an interviewer is likely
+  to probe (skills the job asks for that you lack, other must-haves from the posting, your matching strengths and
+  the role itself) and Gemini writes up to 8 questions about them. Practise in a chat: each answer is scored 1-5
+  on relevance, specifics and structure, with feedback that quotes your answer, and the interviewer asks one
+  follow-up. Questions and your last answers are saved with the job.
 
 **Track your applications**
 
@@ -153,6 +158,9 @@ Measured numbers (jobs collected, duplicates removed, cache hit rate, tests, Lig
 11. **Plan skills.** The Skill roadmap adds each skill from the jobs you were matched with to your profile, one at a
     time, scores every job again with the same code as Matches and counts the jobs that cross the line each way. On
     request, one Gemini call writes a learning plan for the top 3, with the counts as context only.
+12. **Prepare.** For a saved job, code lists the interview topics from the job's skills, the decoded must-haves
+    and your profile; one Gemini call writes questions, and each must name one of those topics. Each practice
+    answer is one more call; code removes feedback whose quote is not in your answer and adds up the score.
 
 ```mermaid
 flowchart LR
@@ -386,6 +394,10 @@ image). CI also requires 90% coverage on the rule modules (`normalize`, `dedupe`
   include the jobs a new skill lowers: the skill part of the fit score is the share of your skills a job lists, so a
   new skill lowers jobs that do not list it. Both directions are shown and skills are ordered by the net change.
   The AI never supplies a number; the counts next to each plan are recomputed on the server.
+- **Questions on listed topics, feedback that quotes you.** Interview questions must each name a topic code
+  listed, so they come from the job and your gaps rather than a generic list. Scoring is AI judgement, so the page
+  shows what it is based on: every comment must quote your answer word for word (code checks), the total is a
+  plain sum, and an answer that tries to talk the scorer into a high score is treated as an answer.
 - **Suggested, never silent.** Learning from your choices could quietly change what you see, so it never changes
   a filter on its own. Code finds every pattern and counts it. The AI only chooses among them and words the
   sentence, and it never sees your job history, only the counted patterns with short posting excerpts, marked as
@@ -429,6 +441,10 @@ image). CI also requires 90% coverage on the rule modules (`normalize`, `dedupe`
 - The skill roadmap only counts skills from the 42-skill list, one skill at a time, and leaves out jobs your filters
   hide and jobs you dismissed. With many skills on a profile, most skills lower about as many jobs as they lift; the
   page says so instead of hiding them.
+- Interview scores are the AI's judgement on a short rubric, not a prediction of an interview result. Answers are
+  typed, not spoken. Each scored answer uses one AI request from the daily limit of 20: the questions plus 8 answers
+  and 8 follow-ups use 17, leaving little for other AI features that day. Starting over keeps the same questions
+  unless the posting or your profile changed, because answers are cached.
 - The resume score needs PDFs with selectable text (no OCR), and finds sections by common English headings.
 - Near-duplicate detection only compares jobs at the same company and location.
 - Live AI is capped by the daily budget (150 calls overall, 20 per user by default). Past the cap, you get

@@ -7,6 +7,7 @@ import { useToast } from "@/components/ui/toast";
 import type {
   AskEvent,
   ExplainResult,
+  InterviewPrep,
   LearnAnalysis,
   LearnChange,
   LearnDecisionResult,
@@ -123,6 +124,7 @@ export const queryKeys = {
   pipeline: ["pipeline-status"] as const,
   resumes: ["resumes"] as const,
   tailoring: (matchId: number, resumeId: number) => ["tailoring", matchId, resumeId] as const,
+  interview: (matchId: number) => ["interview", matchId] as const,
   learnStatus: ["learn", "status"] as const,
   learnAnalysis: ["learn", "analysis"] as const,
 };
@@ -602,5 +604,46 @@ export function useRoadmapPlan() {
         body: JSON.stringify({ threshold, ...readFilterOptions() }),
       }),
     onError: onError("Could not make a learning plan"),
+  });
+}
+
+/** The saved interview prep for a match, or null. Never calls the AI. */
+export function useInterviewPrep(matchId: number) {
+  const enabled = useSignedIn();
+  return useQuery({
+    queryKey: queryKeys.interview(matchId),
+    queryFn: async () => (await apiFetch<{ prep: InterviewPrep | null }>(`/api/matches/${matchId}/interview`)).prep,
+    enabled,
+  });
+}
+
+/** Make (or make again) the likely questions with AI; errors are shown on the page, not as a toast. */
+export function useCreateInterviewPrep(matchId: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async () =>
+      (await apiFetch<{ prep: InterviewPrep }>(`/api/matches/${matchId}/interview`, { method: "POST" })).prep,
+    onSuccess: (prep) => qc.setQueryData(queryKeys.interview(matchId), prep),
+  });
+}
+
+export interface ScoreAnswerInput {
+  questionId: string;
+  turn: 0 | 1;
+  answer: string;
+}
+
+/** Score one practice answer with AI; errors are shown next to the answer box. */
+export function useScoreAnswer(matchId: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: ScoreAnswerInput) =>
+      (
+        await apiFetch<{ prep: InterviewPrep }>(`/api/matches/${matchId}/interview/answer`, {
+          method: "POST",
+          body: JSON.stringify(input),
+        })
+      ).prep,
+    onSuccess: (prep) => qc.setQueryData(queryKeys.interview(matchId), prep),
   });
 }

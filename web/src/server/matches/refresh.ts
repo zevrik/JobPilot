@@ -289,7 +289,7 @@ export async function refreshMatchesForUser(userId: string, options: RefreshOpti
       rowSchema,
     );
     // Drop untouched matches whose job is no longer a candidate; keep anything the user acted on (wrote notes on,
-    // or tailored a resume for).
+    // tailored a resume for, or prepared an interview for).
     const pruned = await tx(
       `
       DELETE FROM matches
@@ -298,6 +298,7 @@ export async function refreshMatchesForUser(userId: string, options: RefreshOpti
         AND NOT filter_override
         AND notes IS NULL
         AND NOT EXISTS (SELECT 1 FROM resume_tailorings t WHERE t.match_id = matches.id)
+        AND NOT EXISTS (SELECT 1 FROM interview_preps ip WHERE ip.match_id = matches.id)
         AND NOT (job_id = ANY($2::bigint[]))
       RETURNING id;
       `,

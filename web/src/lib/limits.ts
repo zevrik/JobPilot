@@ -12,3 +12,7 @@ export const QUESTION_MAX = 500;
 
 /** Saves, applications and dismissals needed before JobPilot looks for patterns in them. */
 export const LEARN_MIN_CHOICES = 20;
+
+/** One interview practice answer. */
+export const INTERVIEW_ANSWER_MIN = 30;
+export const INTERVIEW_ANSWER_MAX = 3000;

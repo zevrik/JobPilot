@@ -157,7 +157,9 @@ export type LlmTaskName =
   | "verifyTailoring"
   | "agentStep"
   | "learnPatterns"
-  | "roadmapPlan";
+  | "roadmapPlan"
+  | "interviewQuestions"
+  | "interviewScore";
 
 /** Embedding requests (web/src/server/llm/embed.ts): logged and cached like the tasks above, never schema JSON. */
 export type EmbedTaskName = "embedProfile" | "embedJob";
@@ -203,3 +205,38 @@ export const RoadmapPlanOutputSchema = z.object({
     .max(3),
 });
 export type RoadmapPlanOutput = z.infer<typeof RoadmapPlanOutputSchema>;
+
+/** Likely interview questions, each tied to a topic id that code listed (see web/src/server/interview/). */
+export const InterviewQuestionsOutputSchema = z.object({
+  questions: z
+    .array(
+      z.object({
+        topic: z.string().min(1).max(12),
+        question: z.string().min(1).max(300),
+        why: z.string().min(1).max(240),
+        tip: z.string().min(1).max(300),
+      }),
+    )
+    .max(10),
+});
+export type InterviewQuestionsOutput = z.infer<typeof InterviewQuestionsOutputSchema>;
+
+const RubricScore = z.number().int().min(1).max(5);
+
+/** One practice answer scored on a 1-5 rubric, with feedback that quotes the answer (checked by code). */
+export const InterviewScoreOutputSchema = z.object({
+  relevance: RubricScore,
+  specifics: RubricScore,
+  structure: RubricScore,
+  feedback: z
+    .array(
+      z.object({
+        kind: z.enum(["strength", "improve"]),
+        quote: z.string().min(1).max(300),
+        comment: z.string().min(1).max(300),
+      }),
+    )
+    .max(5),
+  follow_up: z.string().max(300).nullable(),
+});
+export type InterviewScoreOutput = z.infer<typeof InterviewScoreOutputSchema>;

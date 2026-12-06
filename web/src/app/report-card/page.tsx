@@ -27,6 +27,8 @@ const TASK_NAMES: Record<string, string> = {
   verifyTailoring: "Tailoring fact-check",
   learnPatterns: "Suggested filter changes",
   roadmapPlan: "Skill roadmap plans",
+  interviewQuestions: "Interview questions",
+  interviewScore: "Interview answer scores",
   extractSkills: "Skills from a resume",
   resumeTips: "Resume tips",
   embedProfile: "Meaning match (your profile)",

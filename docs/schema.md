@@ -21,6 +21,7 @@ erDiagram
   users ||--o{ llm_events : "triggers"
   matches ||--o{ resume_tailorings : "tailored_for"
   resumes ||--o{ resume_tailorings : "tailored_from"
+  matches ||--o| interview_preps : "prepared_for"
   users ||--o{ preference_suggestions : "decides"
 
   sources {
@@ -184,6 +185,17 @@ erDiagram
     timestamptz created_at
   }
 
+  interview_preps {
+    bigserial id PK
+    uuid user_id FK
+    bigint match_id FK, UK
+    jsonb result
+    jsonb answers
+    integer answers_scored
+    timestamptz created_at
+    timestamptz updated_at
+  }
+
   preference_suggestions {
     bigserial id PK
     uuid user_id FK
@@ -238,6 +250,11 @@ erDiagram
   (`bullets_verified`, `bullets_check`, `bullets_unsupported`) count only bullets the AI changed, so
   `bullets_total` minus their sum is the number left unchanged. Rows are deleted with their user, match or resume.
   Refresh never prunes a match that has a tailoring.
+- `interview_preps` (migration 0011): one row per match. `result` holds the topics, the checked questions, the
+  number of AI questions removed and whether mock mode wrote them; `answers` maps a question id to its turns (the
+  scored answer, then the scored answer to its follow-up). Making the questions again replaces `result` and clears
+  `answers`; `answers_scored` counts every scored answer over the row's life. Rows are deleted with their user or
+  match. Refresh never prunes a match that has an interview prep.
 - `preferences.parsed.excluded_terms` (no migration; `parsed` is JSONB): words to avoid. A job whose title or
   description mentions one (whole word, once is enough) is filtered out; the company name is not checked.
   Re-parsing a preferences text keeps the existing words to avoid.
